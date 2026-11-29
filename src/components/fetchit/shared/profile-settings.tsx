@@ -24,7 +24,7 @@ export function ProfileSettings({ showSavedPlaces = true }: { showSavedPlaces?: 
     setBusy(true); setMessage("");
     try {
       const response = await fetch("/api/auth/me", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, phone: normalizePhilippinePhone(phone) }) });
-      const data = await customerResponse<{ user: AuthUser }>(response, "We couldn’t save your profile. Please retry.");
+      const data = await customerResponse<{ user: AuthUser }>(response, "Couldn’t save your profile. Try again.");
       useAppStore.setState((state) => ({ user: state.user ? { ...state.user, ...data.user } : null }));
       if (data.user.role === "CUSTOMER") saveOfflineCustomer({ ...data.user, role: "CUSTOMER" });
       setPhone(data.user.phone ?? "");

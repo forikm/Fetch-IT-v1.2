@@ -102,6 +102,7 @@ declare namespace google.maps {
   interface PolylineOptions {
     path?: LatLngLiteral[];
     map?: Map;
+    clickable?: boolean;
     strokeColor?: string;
     strokeOpacity?: number;
     strokeWeight?: number;

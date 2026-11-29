@@ -67,6 +67,22 @@ async function dashboard(reply) {
   return { render, requests, store: app.store };
 }
 
+test("history can show its saved list before the refresh starts", () => {
+  const h = hooks();
+  const reads = [];
+  const app = load(h, {
+    "@/lib/offline-data": { readSnapshot(userId, path) {
+      reads.push({ userId, path });
+      return { data: { bookings: [booking], nextCursor: null }, savedAt: Date.now() };
+    } },
+  });
+  h.reset();
+  const tree = nodes(app.CustomerDashboard({ bookingType: "DELIVERY" }));
+  assert.deepEqual(reads, [{ userId: "customer-1", path: "/api/bookings?filter=history&type=DELIVERY" }]);
+  assert(tree.some(node => node.type === "BookingHistoryRow" && node.props.booking === booking));
+  assert(!tree.some(node => node.props?.["aria-busy"] === true));
+});
+
 test("completed history loads full proof details before opening the proof view", async () => {
   let finish;
   const app = await dashboard(() => new Promise(resolve => { finish = resolve; }));

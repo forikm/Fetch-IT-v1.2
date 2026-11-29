@@ -49,7 +49,7 @@ export function NotificationInbox({ onBooking }: { onBooking: (id: string, type:
     if (id === "anonymous" || !navigator.onLine || saving.current === id) return;
     const request = ++version.current;
     try {
-      const page = await customerResponse<InboxPage>(await fetch("/api/notifications", { cache: "no-store", signal }), "Couldn’t load notifications. Please retry.");
+      const page = await customerResponse<InboxPage>(await fetch("/api/notifications", { cache: "no-store", signal }), "Couldn’t load notifications. Try again.");
       if (signal?.aborted || owner.current !== id || request !== version.current) return;
       setState({ owner: id, page, support: page.support ?? [] }); setError("");
     } catch (failure) { if (!signal?.aborted && owner.current === id && request === version.current) setError((failure as Error).message); }
@@ -96,7 +96,7 @@ export function NotificationInbox({ onBooking }: { onBooking: (id: string, type:
         method: "PATCH", headers: { "Content-Type": "application/json" },
         signal: AbortSignal.timeout(15000),
         body: JSON.stringify({ action, ...(item ? { ids: [...serverIds] } : { category }), supportIds: [...supportIds], before: current?.page.asOf }),
-      }), dismiss ? "Couldn’t dismiss the notification. Please retry." : "Couldn’t mark notifications as read. Please retry.");
+      }), dismiss ? "Couldn’t dismiss this notification. Try again." : "Couldn’t mark notifications as read. Try again.");
       if (owner.current !== id) return;
       setFeedback(dismiss ? "Notification dismissed." : "Marked as read.");
     } catch (failure) { if (owner.current === id) {

@@ -35,7 +35,12 @@ export async function newRoadQuote(uid: string, input: Input) {
   const params = { ...input, route: route ? { distanceKm: route.distanceMeters / 1000, durationSeconds: route.durationSeconds } : undefined };
   const quote = input.type === 'RIDE' ? quoteRideFare(params) : quoteFare({ ...params, cargoWeightKg: input.cargoWeightKg ?? 1 });
   const routingSource = route ? 'openrouteservice' as const : 'estimate' as const;
-  return { ...quote, routingSource, routeQuote: signRoadQuote(uid, input, quote, routingSource) };
+  return {
+    ...quote,
+    routingSource,
+    routeQuote: signRoadQuote(uid, input, quote, routingSource),
+    routeCoordinates: route?.coordinates,
+  };
 }
 export async function confirmedRoadQuote(token: unknown, uid: string, input: Input) {
   if (token) return readRoadQuote(token, uid, input).quote;

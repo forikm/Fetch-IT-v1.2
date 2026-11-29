@@ -43,7 +43,7 @@ export function NewSupportRequest({ booking, onCreated }: { booking?: SupportBoo
   async function loadBookings(signal?: AbortSignal, cursor?: string) {
     setBookingBusy(true);
     try {
-      const data = await customerResponse<{ bookings: SupportBooking[]; nextCursor: string | null }>(await fetch(`/api/bookings?filter=all${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { cache: "no-store", signal }), "Couldn’t load your bookings. Try again to link your ride or delivery.");
+      const data = await customerResponse<{ bookings: SupportBooking[]; nextCursor: string | null }>(await fetch(`/api/bookings?filter=all${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, { cache: "no-store", signal }), "Couldn’t load bookings. Retry to link one.");
       if (!signal?.aborted) {
         setBookings(previous => cursor ? [...previous, ...data.bookings.filter(b => !previous.some(p => p.id === b.id))] : [...data.bookings, ...previous.filter(b => !data.bookings.some(p => p.id === b.id))]);
         // A background refresh of the first page must not rewind pagination.
@@ -64,7 +64,7 @@ export function NewSupportRequest({ booking, onCreated }: { booking?: SupportBoo
     try {
       const data = await customerResponse<{ ticket: { id: string } }>(await fetch("/api/support", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
         topic: topic!.id, issue: issue!.id, bookingId: needsBooking ? chosenBooking!.id : null, message: draft.message,
-      }) }), "Couldn’t send your request. Your draft is saved in this tab. Please try again.");
+      }) }), "Couldn’t send your request. Your draft is saved in this tab.");
       save({ bookingId: booking?.id ?? "", topic: "", issue: "", message: "" });
       onCreated(data.ticket.id);
     } catch (e) { setError((e as Error).message); requestAnimationFrame(() => errorRef.current?.focus()); }

@@ -24,10 +24,14 @@ test('failure cooldown prevents repeated retries from exhausting the provider qu
 test('concurrent identical requests reserve one provider operation',async()=>{let release;const wait=new Promise(r=>release=r);const s=service({fetcher:async()=>{await wait;return{ok:true,json:async()=>fixture()};}});const first=s.api.roadRoute(start,finish,'SEDAN');while(!s.calls)await new Promise(r=>setImmediate(r));await assert.rejects(s.api.roadRoute(start,finish,'SEDAN'),e=>e.code==='ROUTE_BUSY');release();await first;assert.equal(s.calls,1);});
 test('signed quote locks reviewed road fare and rejects tampering, another owner or changed details',async()=>{
  const env={SESSION_SECRET:'local-test-secret-with-at-least-32-characters',NODE_ENV:'test'};
- const load=loader({'./road-routing-service':{routingEnabled:()=>true,roadRoute:async()=>({distanceMeters:13500,durationSeconds:1500})}},{process:{env}});
+ const geometry=fixture().features[0].geometry.coordinates;
+ const load=loader({'./road-routing-service':{routingEnabled:()=>true,roadRoute:async()=>({distanceMeters:13500,durationSeconds:1500,coordinates:geometry})}},{process:{env}});
  const api=load('src/lib/road-quote.ts'),settings=load('src/lib/platform-policy.ts').defaultPlatformSettings();
  const input={type:'RIDE',pickup:start,dropoff:finish,vehicleClass:'MOTORCYCLE',passengers:1,settings,when:new Date('2026-10-31T02:00:00Z')};
  const quote=await api.newRoadQuote('customer-a',input);assert.equal(quote.distanceKm,13.5);assert.equal(quote.etaMinutes,38);
+ assert.deepEqual(quote.routeCoordinates,geometry);
+ const signed=api.readRoadQuote(quote.routeQuote,'customer-a',input);
+ assert.equal(signed.quote.routeCoordinates,undefined);
  const confirmed=await api.confirmedRoadQuote(quote.routeQuote,'customer-a',input);assert.equal(confirmed.fare.totalFare,quote.fare.totalFare);
  for(const [token,uid,value] of [[quote.routeQuote+'x','customer-a',input],[quote.routeQuote,'customer-b',input],[quote.routeQuote,'customer-a',{...input,passengers:2}],[quote.routeQuote,'customer-a',{...input,dropoff:{lat:16.02,lng:120.24}}]])assert.throws(()=>api.readRoadQuote(token,uid,value),e=>e.code==='QUOTE_EXPIRED');
  assert.throws(()=>api.readRoadQuote(quote.routeQuote,'customer-a',input,Date.now()+601000),e=>e.code==='QUOTE_EXPIRED');

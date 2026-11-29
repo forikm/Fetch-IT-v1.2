@@ -34,6 +34,7 @@ import type { FareBreakdown } from "@/lib/fare";
 import { useServiceArea } from "@/hooks/use-service-area";
 import { FetchItLoader } from "@/components/fetchit/shared/loading";
 import { pickupScheduleIso, pickupScheduleInput, formatPickupSchedule } from "@/lib/pickup-schedule";
+import type { RoadPoint } from "@/lib/road-route";
 
 // Customer dashboard — bookings list, booking form, live tracking modal.
 // All client-side; view state lives in this component.
@@ -169,7 +170,12 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
 
   const tab = useAppStore(s => s.bookingsTab);
   const setTab = useAppStore(s => s.setBookingsTab);
-  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [initialSnapshot] = useState(() => {
+    const path = `/api/bookings?filter=${tab}&type=${bookingType}`;
+    const saved = readSnapshot<{ bookings: Booking[]; nextCursor: string | null }>(user?.id ?? "", path);
+    return saved && Array.isArray(saved.data.bookings) ? saved : null;
+  });
+  const [bookings, setBookings] = useState<Booking[]>(() => initialSnapshot?.data.bookings ?? []);
   const [summaryBooking, setSummaryBooking] = useState<Booking | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [trackingBooking, setTrackingBooking] = useState<Booking | null>(null);
@@ -185,10 +191,10 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
     try {
       const { data } = await readCustomerBooking<{ booking: Booking }>(user?.id ?? "", `/api/bookings/${encodeURIComponent(booking.id)}`, controller.signal);
       if (controller.signal.aborted) return;
-      if (data.booking?.id !== booking.id) throw new Error("The delivery details could not be loaded. Please retry.");
+      if (data.booking?.id !== booking.id) throw new Error("Couldn’t load delivery details. Try again.");
       setTrackingBooking(data.booking);
     } catch (error) {
-      if (!controller.signal.aborted) setProofError({ booking, message: error instanceof Error ? error.message : "The delivery details could not be loaded. Please retry." });
+      if (!controller.signal.aborted) setProofError({ booking, message: error instanceof Error ? error.message : "Couldn’t load delivery details. Try again." });
     } finally {
       if (proofRequest.current === controller) setOpeningBookingId(null);
     }
@@ -202,19 +208,19 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
       try {
         const { data } = await readCustomerBooking<{ booking: Booking }>(user?.id ?? "", `/api/bookings/${encodeURIComponent(bookingId)}`);
         if (!cancelled) { if (useAppStore.getState().pendingBookingPresentation === "tracking") setTrackingBooking(data.booking); else setSummaryBooking(data.booking); setSummaryError(null); }
-      } catch { if (!cancelled) setSummaryError("Couldn’t load the booking summary. Please try again from the notification inbox."); }
+      } catch { if (!cancelled) setSummaryError("Couldn’t open this booking. Try again from Notifications."); }
       finally { if (!cancelled) useAppStore.getState().clearPendingBooking(); }
     }
     void open();
     return () => { cancelled = true; };
   }, [pendingBookingId, user?.id]);
   const [filters, setFilters] = useState(emptyHistoryFilter);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(() => initialSnapshot?.data.nextCursor ?? null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const [savedAt, setSavedAt] = useState<number | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [savedAt, setSavedAt] = useState<number | null>(() => initialSnapshot?.savedAt ?? null);
+  const [loading, setLoading] = useState(!initialSnapshot);
   const [loadError, setLoadError] = useState<string | null>(null);
   const loadSequence = useRef(0);
   const [showNew, setShowNew] = useState(() => useAppStore.getState().newBookingRequested);
@@ -260,7 +266,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
       if (result.cached) setSavedAt(previous => Math.min(previous ?? result.savedAt, result.savedAt));
       setBookings((previous) => [...previous, ...data.bookings.filter((booking) => !previous.some((item) => item.id === booking.id))]);
       setNextCursor(data.nextCursor);
-    } catch { if (sequence === loadSequence.current) setMoreError("Couldn’t load older bookings. Please retry."); }
+    } catch { if (sequence === loadSequence.current) setMoreError("Couldn’t load older bookings. Try again."); }
     finally { setLoadingMore(false); }
   }
   const load = useCallback(async () => {
@@ -286,7 +292,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
       const result = await readCustomerBooking<{ bookings: Booking[]; nextCursor: string | null }>(user?.id ?? "", path);
       const data = result.data;
       if (sequence === loadSequence.current) setSavedAt(result.cached ? result.savedAt : null);
-      if (!Array.isArray(data.bookings)) throw new Error("We couldn’t load your bookings. Please try again.");
+      if (!Array.isArray(data.bookings)) throw new Error("Couldn’t load bookings. Try again.");
       if (sequence === loadSequence.current) { loadedQuery.current = query; if (!result.cached) observeRatings(data.bookings); setBookings(data.bookings ?? []); setNextCursor(data.nextCursor ?? null); setMoreError(null); }
     } catch (e) {
       if (sequence === loadSequence.current) {
@@ -347,7 +353,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
         onService={service => useAppStore.getState().chooseMode(service)}
         showBook={loading || !!loadError || bookings.length > 0 || (tab === "history" && Object.values(filters).some(value => value.trim()))}
         onBook={() => { setRepeatBooking(null); setShowNew(true); }}
-        status={!online || offline || savedAt ? (!online ? "You’re offline. Saved statuses may be out of date." : "Reconnecting… Your saved booking and entered details are kept.") : lastChecked ? "Updated " + lastChecked.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "Checking booking updates…"}
+        status={!online || offline || savedAt ? (!online ? "You’re offline. Saved statuses may be out of date." : "Reconnecting…") : lastChecked ? "Updated " + lastChecked.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "Checking booking updates…"}
         paused={!online || offline || !!savedAt}
         refreshing={refreshing} refreshDisabled={loading || refreshing || !online}
         onRefresh={() => void load()}
@@ -356,7 +362,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
         {tab === "history" && (bookings.length > 0 || Object.values(filters).some(value => value.trim())) && <HistoryFilters bookingType={bookingType} value={filters} onChange={setFilters} />}
         {tab === "history" && openingBookingId && <p role="status" className="text-sm text-muted-foreground">Loading delivery proof…</p>}
         {tab === "history" && proofError && <RequestError message={proofError.message} onRetry={() => void openDeliveryProof(proofError.booking)} />}
-                {/* List */}
+      <div key={`${tab}:${loading ? "loading" : "results"}`} aria-busy={loading} className={cn("min-w-0 space-y-5", !loading && bookingStyles.results)}>
         {loadError && bookings.length > 0 && !loading && <RequestError message={loadError} onRetry={() => void load()} />}
         {loading ? (
           <div role="status" className="flex flex-col items-center gap-3 py-16 text-sm text-muted-foreground">
@@ -387,6 +393,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
         )}
         {tab === "history" && nextCursor && !loading && <Button variant="outline" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading…" : "Load older bookings"}</Button>}
         {moreError && <RequestError message={moreError} onRetry={() => void loadMore()} />}
+      </div>
 
       {/* New booking modal */}
       <Dialog open={showNew} onOpenChange={setShowNew}>
@@ -467,6 +474,7 @@ type BookingFareEstimate = {
   fare: FareBreakdown;
   etaMinutes: number;
   routeQuote?: string;
+  routeCoordinates?: [longitude: number, latitude: number][];
   routingSource?: "openrouteservice" | "estimate";
   vehicle?: { includedKm: number; perKm?: number; longHaulPerKm?: number };
 };
@@ -545,6 +553,8 @@ function BookingForm({
   const [fareRetrySeconds, setFareRetrySeconds] = useState(0);
   const fareRetryWaiting = fareRetrySeconds > 0;
   const fareKey = JSON.stringify([online, offlineAccess, pickupLat, pickupLng, dropoffLat, dropoffLng, bookingType, vehicleClass, isRide ? passengers : cargoWeightKg, scheduledAt]);
+  const geometryKey = JSON.stringify([pickupLat, pickupLng, dropoffLat, dropoffLng, vehicleClass]);
+  const [roadRoute, setRoadRoute] = useState<{ key: string; path: RoadPoint[] } | null>(null);
   const [estimatedKey, setEstimatedKey] = useState<string | null>(null);
   const estimate = estimatedKey === fareKey ? fareEstimate : null;
   const [estimateError, setEstimateError] = useState<string | null>(null);
@@ -621,12 +631,12 @@ function BookingForm({
     const applyFallback = () => {
       toast({
         title: "We couldn’t get your location",
-        description: "Search for your address or choose a saved place. You can also confirm a pin when the map is available.",
+        description: "Search for an address, choose a saved place, or use the map.",
       });
     };
 
     if (!navigator.geolocation) {
-      setLocationFeedback({target, message: "This browser can’t share your location. Search for an address or choose a place on the map."});
+      setLocationFeedback({target, message: "Location sharing is unavailable. Search for an address or use the map."});
       applyFallback();
       return;
     }
@@ -662,7 +672,7 @@ function BookingForm({
         }
       },
       (failure) => {
-        setLocationFeedback({target, message: failure.code === 1 ? "Location access is blocked. Allow Location in your browser’s site settings, then tap Use my location again. You can also search for the address." : "We couldn’t find your location. Check device location services and retry, or search for the address."});
+        setLocationFeedback({target, message: failure.code === 1 ? "Allow location access in your browser or search for an address." : "Couldn’t find your location. Check location settings or search for an address."});
         applyFallback();
       },
       { enableHighAccuracy: false, timeout: 4000 },
@@ -718,16 +728,27 @@ function BookingForm({
         }),
       });
       timing.response(res);
-      const data = await customerResponse<NonNullable<typeof estimate>>(res, "We couldn’t load the fare. Please retry.", true);
-      if (sequence === fareSequence.current) { setEstimate(data); setEstimatedKey(fareKey); }
+      const data = await customerResponse<BookingFareEstimate>(res, "Couldn’t load the fare. Try again.", true);
+      if (sequence === fareSequence.current) {
+        setEstimate(data);
+        setEstimatedKey(fareKey);
+        const path = (data.routeCoordinates ?? []).map(([lng, lat]) => ({ lat, lng }));
+        setRoadRoute(previous => {
+          // Price changes can reuse the line if the returned road is identical.
+          if (previous?.key === geometryKey && previous.path.length === path.length &&
+              previous.path.every((point, index) => point.lat === path[index].lat && point.lng === path[index].lng)) return previous;
+          return { key: geometryKey, path };
+        });
+      }
       timing.finish(sequence === fareSequence.current ? "fare_ready" : "superseded");
     } catch (error) {
       timing.finish("failed");
       if (sequence === fareSequence.current) {
+        setRoadRoute(previous => previous?.key === geometryKey ? previous : { key: geometryKey, path: [] });
         const seconds = error instanceof CustomerRequestError ? error.retryAfterSeconds : 0;
         fareRetryAt.current = Date.now() + seconds * 1000;
         setFareRetrySeconds(seconds);
-        setEstimateError(controller.signal.aborted ? "The fare request took too long. Please retry." : error instanceof Error ? error.message : "We couldn’t load the fare. Please retry.");
+        setEstimateError(controller.signal.aborted ? "Fare request timed out. Try again." : error instanceof Error ? error.message : "Couldn’t load the fare. Try again.");
       }
     } finally {
       clearTimeout(timeout);
@@ -868,10 +889,13 @@ function BookingForm({
   const dropoffChosen = !!area && !dropoffIssue && !!dropoffLabel && (!connected || !!(dropoffLat && dropoffLng));
   const stepLabels = ["Pickup", "Drop-off", "Details", "Review"];
   const mapIsPickup = mapTarget === "pickup";
-  const routePreview = mobileBooking && connected && step >= 2 && pickupChosen && dropoffChosen ? {
+  const routePreview = connected && step >= 2 && pickupChosen && dropoffChosen ? {
     pickup: { lat: Number(pickupLat), lng: Number(pickupLng), label: pickupLabel },
     dropoff: { lat: Number(dropoffLat), lng: Number(dropoffLng), label: dropoffLabel },
   } : undefined;
+  const roadPath = roadRoute?.key === geometryKey ? roadRoute.path : undefined;
+  const hasRoad = !!roadPath && roadPath.length >= 2;
+  const roadStatus = roadPath || !detailsValid ? "unavailable" : "loading";
 
   function selectPlace(target: "pickup" | "dropoff", place: PlaceValue) {
     setDraft(previous => target === "pickup"
@@ -909,7 +933,7 @@ function BookingForm({
           {connected ? <PlaceAutocompleteInput
             id={id}
             onTextChange={setLabel}
-            guidance={(isPickup ? pickupChosen : dropoffChosen) ? null : "Select an address from the list."}
+            guidance={(isPickup ? pickupChosen : dropoffChosen) ? null : "Choose an address from the list."}
             placeholder={`Search ${name} address`}
             value={label}
             onInvalid={clearCoordinates}
@@ -1034,9 +1058,9 @@ function BookingForm({
       {(!mobileBooking || reviewDraft || (!connected && step < 3) || coverageError || !area) && <div className={mobileBooking ? bookingStyles.notices : "space-y-4"}>
       {reviewDraft && <p role="status" className="text-sm font-medium">Editing {stepLabels[step].toLowerCase()}</p>}
       {!mobileBooking && step === 0 && !reviewDraft && resumingDraft && connected && <p role="status" className="text-sm text-muted-foreground">Draft restored.</p>}
-      {!connected && step < 3 && <p role="status" className="rounded-lg border bg-muted/30 p-3 text-sm">You can edit your saved draft offline.</p>}
+      {!connected && step < 3 && <p role="status" className="rounded-lg border bg-muted/30 p-3 text-sm">You’re offline. Your draft is saved.</p>}
       {coverageError && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{coverageError}</p>}
-      {!area && <p role="status" className="text-sm text-muted-foreground">{coverageFailed ? "Service-area checks couldn’t load. Refresh this page before booking." : "Checking service area…"}</p>}
+      {!area && <p role="status" className="text-sm text-muted-foreground">{coverageFailed ? "Couldn’t check service coverage. Refresh the page." : "Checking service area…"}</p>}
 
 
       {coverageError && <details className="text-sm text-muted-foreground"><summary className="min-h-12 cursor-pointer py-3">Service coverage</summary><p>Fetch-It serves supported locations in Pangasinan. Coverage data from <a className="underline" href="https://www.geoboundaries.org/api/current/gbOpen/PHL/ADM2/" target="_blank" rel="noreferrer">geoBoundaries / OCHA</a> and <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>. <a className="underline" href="/service-area-data.json" target="_blank" rel="noreferrer">Coverage data (ODbL)</a></p></details>}
@@ -1066,24 +1090,27 @@ function BookingForm({
       {/* Keep the drop-off map mounted as it becomes the route preview. */}
       {(step === 1 || routePreview) && (
         <div className={mobileBooking ? bookingStyles.locationStep : "space-y-3"}>
-          {!mobileBooking && locationFields("dropoff")}
-          {!mobileBooking && connected && <Button type="button" variant="outline" className="w-full" onClick={() => setPinPicker("dropoff")}><MapPin />Choose on map</Button>}
-          {mobileBooking && (connected ? <LocationMap
+          {!mobileBooking && step === 1 && locationFields("dropoff")}
+          {!mobileBooking && connected && step === 1 && <Button type="button" variant="outline" className="w-full" onClick={() => setPinPicker("dropoff")}><MapPin />Choose on map</Button>}
+          {connected && (mobileBooking || routePreview) && <LocationMap
             restrictToServiceArea
-            animatePin
+            animatePin={mobileBooking}
             routePreview={routePreview}
+            roadPath={hasRoad ? roadPath : undefined}
+            roadStatus={routePreview && !hasRoad ? roadStatus : undefined}
             previewDropoffAddress={step === 1}
             selectedLabel={dropoffLabel}
             lat={dropoffLat ? Number(dropoffLat) : null}
             lng={dropoffLng ? Number(dropoffLng) : null}
             pinColor="#bd4c1d"
             confirmLabel="Use this drop-off"
-            className={bookingStyles.mapFrame}
-            mapClassName={bookingStyles.mapViewport}
-            renderPickerPanel={step === 1 ? panel => pickerPanel("dropoff", panel) : undefined}
+            className={mobileBooking ? bookingStyles.mapFrame : undefined}
+            mapClassName={mobileBooking ? bookingStyles.mapViewport : "h-56"}
+            renderPickerPanel={mobileBooking && step === 1 ? panel => pickerPanel("dropoff", panel) : undefined}
             pickerButtonClassName={bookingStyles.primaryAction}
             onConfirm={place => { selectPlace("dropoff", place); advanceLocation("dropoff"); }}
-          /> : pickerPanel("dropoff", { mapAvailable: false }))}
+          />}
+          {mobileBooking && !connected && pickerPanel("dropoff", { mapAvailable: false })}
         </div>
       )}
 
@@ -1105,7 +1132,6 @@ function BookingForm({
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-sm text-muted-foreground">{isRide ? `Up to ${passengerCapacity} passenger${passengerCapacity === 1 ? "" : "s"}` : `Up to ${v.capacityKg} kg`}</p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="booking-size">{isRide ? "Passengers" : "Package weight (kg)"}</Label>
@@ -1122,13 +1148,15 @@ function BookingForm({
                 onChange={(e) => isRide ? setPassengers(e.target.value) : setCargoWeightKg(e.target.value)}
                 required
               />
-              <p id="booking-size-guidance" className="text-sm text-muted-foreground">{isRide ? "Enter a whole number of passengers, from 1 to " + passengerCapacity + "." : "Enter the package weight in kilograms, up to " + v.capacityKg + " kg. Decimals are allowed."}</p>
+              <p id="booking-size-guidance" className="text-sm text-muted-foreground">
+                {isRide ? (passengerCapacity === 1 ? "1 passenger only." : `1–${passengerCapacity} passengers.`) : `Up to ${v.capacityKg} kg.`}
+              </p>
               {isRide && (!Number.isInteger(Number(passengers)) || Number(passengers) < 1 || Number(passengers) > passengerCapacity) && (
                 <p className="text-sm text-destructive">Choose 1{passengerCapacity > 1 ? `–${passengerCapacity}` : ""} passenger{passengerCapacity > 1 ? "s" : ""} for {v.label}, or choose a larger vehicle.</p>
               )}
               {!isRide && v && Number(cargoWeightKg) > v.capacityKg && (
                 <p className="text-sm text-destructive">
-                  Exceeds {v.label} capacity ({v.capacityKg} kg).
+                  Choose a larger vehicle.
                 </p>
               )}
             </div>
@@ -1144,7 +1172,7 @@ function BookingForm({
                 value={scheduledAt}
                 onChange={(e) => setScheduledAt(e.target.value)}
                 min={pickupScheduleInput(new Date(Date.now() + 60_000))}
-              /><p className="text-sm text-muted-foreground">Riders will see the booking when pickup is due.</p>{!scheduleValid && <p role="alert" className="text-sm text-destructive">Choose a future pickup time or select Now.</p>}</>}
+              /><p className="text-sm text-muted-foreground">Riders see your request at pickup time.</p>{!scheduleValid && <p role="alert" className="text-sm text-destructive">Choose a future pickup time or select Now.</p>}</>}
             </div>
             {!isRide && <details className="space-y-2 sm:col-span-2">
               <summary className="cursor-pointer py-3 text-sm font-medium">Add handling instructions (optional){cargoNotes ? " · Added" : ""}</summary>
@@ -1202,8 +1230,8 @@ function BookingForm({
       {(!mobileBooking || step >= 2) && <div key={mobileBooking ? step : undefined} className={cn("shrink-0 space-y-3 border-t bg-background px-4 py-3 sm:px-6", bookingStyles.footer, mobileBooking && MOBILE_BOOKING_SHEET_REVEAL)}>
       {step === 3 && !mobileBooking && estimate && <div className="flex items-baseline justify-between gap-2" role="status"><span className="text-sm font-medium">Total fare</span><strong className="text-2xl tabular-nums">{formatPeso(estimate.fare.totalFare)}</strong></div>}
       {step === 3 && error && <p role="alert" className="flex items-start gap-2 text-sm text-destructive"><AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />{error}</p>}
-      {step === 3 && !connected && <p id="booking-reconnect-hint" role="status" className="text-sm text-muted-foreground">{needsStatusCheck ? "Connect to check your booking. Your draft is saved." : "Connect to get a fare. Your draft is saved."}</p>}
-      {step === 3 && connected && !submitting && attemptCheck && attemptStatus === "missing" && <p role="status" className="text-sm text-muted-foreground">No booking found yet. Confirm again to retry the same request.</p>}
+      {step === 3 && !connected && <p id="booking-reconnect-hint" role="status" className="text-sm text-muted-foreground">{needsStatusCheck ? "Reconnect to check your booking. Your draft is saved." : "Reconnect to get a fare. Your draft is saved."}</p>}
+      {step === 3 && connected && !submitting && attemptCheck && attemptStatus === "missing" && <p role="status" className="text-sm text-muted-foreground">No booking found yet. Confirm to retry.</p>}
       {submitting && <SlowRequestFeedback message="Still sending your booking. Keep this screen open." />}
       {step === 3 && connected && !estimate && !error && !submitting && !needsStatusCheck && canEstimate() && (estimateError && !estimating ? (
         <div className="flex flex-wrap items-center justify-between gap-2">

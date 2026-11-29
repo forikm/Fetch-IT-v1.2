@@ -219,7 +219,7 @@ export function AuthView({ initialMode }: { initialMode: "login" | "signup" }) {
         setError(phone.trim() ? data.error || "Enter a valid Philippine phone number." : null);
         return;
       }
-      throw new Error(data?.error || `Sign-in service failed (HTTP ${res.status}). Please try again later.`);
+      throw new Error(data?.error || "Couldn’t sign in. Try again later.");
     }
     if (!data?.user) throw new Error("Sign-in service returned an invalid response.");
     setUser(data.user, data.isNewUser === true || mode === "signup");
@@ -453,7 +453,7 @@ export function AuthView({ initialMode }: { initialMode: "login" | "signup" }) {
                 {!EMAIL_CODES_ENABLED && <Button type="button" className="w-full" disabled={loading || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())} onClick={() => void sendResetLink()}>{loading ? "Sending reset link…" : "Send password reset link"}</Button>}
                 {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                 {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
-                <p className="text-xs text-muted-foreground">Check your inbox and spam folder. Recovery instructions are sent only if the email has an account.</p>
+                <p className="text-xs text-muted-foreground">If this email has an account, check your inbox or spam folder for the reset {EMAIL_CODES_ENABLED ? "code" : "link"}.</p>
                 <Button variant="ghost" className="w-full" disabled={codeBusy || loading} onClick={() => { if (!codePending.current) setResetActive(false); }}>Back to sign in</Button>
               </div> : pendingVerification ? (
                 <div className="space-y-3">

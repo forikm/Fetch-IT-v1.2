@@ -45,14 +45,14 @@ export function BookingWaitStatus({ booking, updatesPaused = false, onUpdated, o
     setBusy(true); setError(""); setChecked(false);
     try {
       const response = await fetch("/api/bookings/status?onlyTracked=1&ids=" + encodeURIComponent(booking.id), { cache: "no-store", signal: controller.signal });
-      const data = await customerResponse<{ bookings: Booking[] }>(response, "Couldn’t check the latest status. Please retry before making another booking.");
-      if (!Array.isArray(data.bookings)) throw new Error("Couldn’t check the latest status. Please retry before making another booking.");
+      const data = await customerResponse<{ bookings: Booking[] }>(response, "Couldn’t check status. Try again before rebooking.");
+      if (!Array.isArray(data.bookings)) throw new Error("Couldn’t check status. Try again before rebooking.");
       const latest = data.bookings.find(item => item.id === booking.id);
-      if (!latest) throw new Error("This booking couldn’t be found. Refresh your bookings before making another request.");
+      if (!latest) throw new Error("Booking unavailable. Refresh your bookings before rebooking.");
       if (controller.signal.aborted) return;
       onUpdated(latest); setChecked(true);
     } catch (error) {
-      if (request.current === controller) setError(controller.signal.aborted ? "The status check timed out. Please retry before making another booking." : error instanceof Error ? error.message : "Couldn’t check the latest status. Please retry.");
+      if (request.current === controller) setError(controller.signal.aborted ? "Status check timed out. Try again before rebooking." : error instanceof Error ? error.message : "Couldn’t check the latest status. Please retry.");
     } finally {
       clearTimeout(deadline);
       if (request.current === controller) { pending.current = false; setBusy(false); request.current = null; }

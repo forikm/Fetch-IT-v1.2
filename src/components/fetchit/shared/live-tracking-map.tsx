@@ -187,7 +187,7 @@ export function LiveTrackingMap({
   if (failed) {
     return (
       <div className={`${className} grid place-items-center bg-muted/40 text-muted-foreground`}>
-        <div role="alert" className="space-y-3 p-4 text-center text-sm"><p className="flex items-center justify-center gap-2"><MapPinOff className="h-4 w-4" />The tracking map couldn’t load.</p><p>Your booking details and contact options are still available.</p><Button type="button" variant="outline" className="min-h-12" onClick={() => { setFailed(false); setReady(false); setAttempt(value => value + 1); }}>Retry tracking map</Button></div>
+        <div role="alert" className="space-y-3 p-4 text-center text-sm"><p className="flex items-center justify-center gap-2"><MapPinOff className="h-4 w-4" />Couldn’t load the tracking map.</p><p>Your booking details and contact options are still available.</p><Button type="button" variant="outline" className="min-h-12" onClick={() => { setFailed(false); setReady(false); setAttempt(value => value + 1); }}>Retry tracking map</Button></div>
       </div>
     );
   }
@@ -204,7 +204,7 @@ export function LiveTrackingMap({
       {ready && <RoadRouteStatus loading={road.loading} error={road.error} warnings={road.warnings} onRetry={road.retry} />}
       {ready && !preview && showLiveStatus && !rider && (
         <div className="pointer-events-none absolute bottom-3 left-3 right-20 w-auto rounded-full border bg-card/95 px-3 py-1.5 text-center text-xs font-medium shadow-sm [overflow-wrap:anywhere]">
-          Waiting for your booking partner to share their location…
+          Waiting for a location update…
         </div>
       )}
     </div>

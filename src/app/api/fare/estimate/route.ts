@@ -8,7 +8,7 @@
 //   passengers?,                      (RIDE only, subject to vehicle capacity)
 //   scheduledAt?: ISO string          (changes surge based on scheduled hour)
 // }
-// Returns the FareBreakdown + distanceKm + etaMinutes.
+// Returns fare, distance, duration and road geometry when available.
 
 import { NextRequest, NextResponse } from "next/server";
 import { newRoadQuote } from "@/lib/road-quote";
@@ -78,6 +78,7 @@ async function handlePOST(req: NextRequest) {
       const quote = await newRoadQuote(session.uid, { type: "RIDE", pickup, dropoff, vehicleClass, passengers: pax, when, scheduledAt: scheduledAt ? when : null, settings });
       return NextResponse.json({
         routeQuote: quote.routeQuote, routingSource: quote.routingSource,
+        routeCoordinates: quote.routeCoordinates,
         distanceKm: quote.distanceKm,
         straightLineKm: quote.straightLineKm,
         surgeMultiplier: quote.surgeMultiplier,
@@ -96,7 +97,7 @@ async function handlePOST(req: NextRequest) {
     const weight = Number(cargoWeightKg ?? 1);
     if (cargoWeightKg == null || !Number.isFinite(weight) || weight <= 0) {
       return NextResponse.json(
-        { error: "Enter a valid cargo weight." },
+        { error: "Enter a package weight above 0 kg." },
         { status: 400 },
       );
     }
@@ -105,7 +106,7 @@ async function handlePOST(req: NextRequest) {
     if (weight > v.capacityKg) {
       return NextResponse.json(
         {
-          error: `Cargo weight exceeds ${v.label} capacity (${v.capacityKg} kg). Choose a larger vehicle.`,
+          error: `${v.label} carries up to ${v.capacityKg} kg. Choose a larger vehicle.`,
         },
         { status: 400 },
       );
@@ -123,6 +124,7 @@ async function handlePOST(req: NextRequest) {
 
     return NextResponse.json({
       routeQuote: quote.routeQuote, routingSource: quote.routingSource,
+      routeCoordinates: quote.routeCoordinates,
       distanceKm: quote.distanceKm,
       straightLineKm: quote.straightLineKm,
       surgeMultiplier: quote.surgeMultiplier,

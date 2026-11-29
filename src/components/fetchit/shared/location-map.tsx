@@ -47,25 +47,31 @@ function shortMapLabel(label: string) {
 function showRouteOverview(
   map: google.maps.Map,
   container: HTMLDivElement,
-  pickup: google.maps.LatLngLiteral,
-  dropoff: google.maps.LatLngLiteral,
+  points: Position[],
   animate = true,
+  pullBack = false,
 ) {
-  // Fit Pangasinan endpoints in Google Maps’ 256-pixel Web Mercator world at zoom 0.
+  // Keep the whole route in view, including turns away from the two stops.
   const worldY = (lat: number) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2;
-  const pickupY = worldY(pickup.lat);
-  const dropoffY = worldY(dropoff.lat);
-  const centerY = (pickupY + dropoffY) / 2;
+  let minLng = Infinity, maxLng = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const point of points) {
+    const y = worldY(point.lat);
+    minLng = Math.min(minLng, point.lng);
+    maxLng = Math.max(maxLng, point.lng);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  }
+  const centerY = (minY + maxY) / 2;
   const center = {
     lat: Math.atan(Math.sinh(Math.PI * (1 - 2 * centerY))) * 180 / Math.PI,
-    lng: (pickup.lng + dropoff.lng) / 2,
+    lng: (minLng + maxLng) / 2,
   };
-  const worldWidth = 256 * Math.abs(pickup.lng - dropoff.lng) / 360;
-  const worldHeight = 256 * Math.abs(pickupY - dropoffY);
+  const worldWidth = 256 * (maxLng - minLng) / 360;
+  const worldHeight = 256 * (maxY - minY);
   const scale = Math.min(Math.max(1, container.clientWidth - 184) / worldWidth, Math.max(1, container.clientHeight - 100) / worldHeight);
   const start = map.getCenter();
   const startZoom = map.getZoom();
-  const zoomCap = animate && startZoom !== undefined && startZoom >= 13 ? Math.min(15, startZoom - 0.45) : 15;
+  const zoomCap = pullBack && startZoom !== undefined && startZoom >= 13 ? Math.min(15, startZoom - 0.45) : 15;
   const zoom = Math.max(0, Math.min(zoomCap, Math.log2(scale)));
   const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY);
   if (!animate || reducedMotion.matches || !start || startZoom === undefined) {
@@ -110,6 +116,8 @@ export function LocationMap({
   onBackToSearch,
   animatePin = false,
   routePreview,
+  roadPath,
+  roadStatus,
   renderPickerPanel,
   pickerButtonClassName,
   previewDropoffAddress = false,
@@ -126,6 +134,8 @@ export function LocationMap({
   onBackToSearch?: () => void;
   animatePin?: boolean;
   routePreview?: { pickup: PlaceValue; dropoff: PlaceValue };
+  roadPath?: Position[];
+  roadStatus?: "loading" | "unavailable";
   renderPickerPanel?: (panel: LocationPickerPanel) => ReactNode;
   pickerButtonClassName?: string;
   previewDropoffAddress?: boolean;
@@ -290,8 +300,7 @@ export function LocationMap({
 
   useEffect(() => {
     const map = mapRef.current;
-    const container = containerRef.current;
-    if (!ready || !map || !container || pickupLat == null || pickupLng == null || dropoffLat == null || dropoffLng == null) return;
+    if (!ready || !map || pickupLat == null || pickupLng == null || dropoffLat == null || dropoffLng == null) return;
 
     selectionRevision.current++;
     map.setOptions({ gestureHandling: "none", zoomControl: false, keyboardShortcuts: false, isFractionalZoomEnabled: true });
@@ -305,7 +314,27 @@ export function LocationMap({
       label: { text: label, className: styles.mapLabel, color: "#183b33", fontSize: "11px", fontWeight: "600" },
       icon: { path: window.google.maps.SymbolPath.CIRCLE, labelOrigin: new window.google.maps.Point(0, -2.5), scale: 10, fillColor: color, fillOpacity: 1, strokeColor: "#fff", strokeWeight: 2 },
     }));
-    const cancelMove = showRouteOverview(map, container, pickup, dropoff);
+    return () => {
+      markers.forEach(marker => marker.setMap(null));
+      map.setOptions({ gestureHandling: "greedy", zoomControl: false, keyboardShortcuts: true, isFractionalZoomEnabled: false });
+    };
+  }, [ready, pickupLat, pickupLng, pickupLabel, dropoffLat, dropoffLng, dropoffLabel, pinColor]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const container = containerRef.current;
+    if (!ready || !map || !container || pickupLat == null || pickupLng == null || dropoffLat == null || dropoffLng == null) return;
+
+    const points = [{ lat: pickupLat, lng: pickupLng }, { lat: dropoffLat, lng: dropoffLng }, ...(roadPath ?? [])];
+    const routeLine = roadPath && roadPath.length >= 2 ? new window.google.maps.Polyline({
+      map,
+      path: roadPath,
+      strokeColor: "#c3471b",
+      strokeOpacity: 0.95,
+      strokeWeight: 5,
+      clickable: false,
+    }) : null;
+    const cancelMove = showRouteOverview(map, container, points, animatePin, !routeLine && animatePin);
     let width = container.clientWidth;
     let height = container.clientHeight;
     const resize = new ResizeObserver(() => {
@@ -315,16 +344,15 @@ export function LocationMap({
       width = nextWidth;
       height = nextHeight;
       cancelMove?.();
-      showRouteOverview(map, container, pickup, dropoff, false);
+      showRouteOverview(map, container, points, false);
     });
     resize.observe(container);
     return () => {
       cancelMove?.();
       resize.disconnect();
-      markers.forEach(marker => marker.setMap(null));
-      map.setOptions({ gestureHandling: "greedy", zoomControl: false, keyboardShortcuts: true, isFractionalZoomEnabled: false });
+      routeLine?.setMap(null);
     };
-  }, [ready, pickupLat, pickupLng, pickupLabel, dropoffLat, dropoffLng, dropoffLabel, pinColor]);
+  }, [ready, pickupLat, pickupLng, dropoffLat, dropoffLng, roadPath, animatePin]);
 
   function recenter() {
     const center = lat != null && lng != null ? { lat, lng } : DEFAULT_CENTER;
@@ -401,6 +429,21 @@ export function LocationMap({
         aria-label={previewing ? "Pickup and drop-off map preview" : undefined}
       >
         <div ref={containerRef} className="absolute inset-0" />
+        {ready && previewing && roadStatus && (
+          <p role="status" className="absolute left-2 top-2 rounded-md border bg-card px-2 py-1 text-xs text-card-foreground shadow-sm">
+            {roadStatus === "loading" ? "Finding road route…" : "Road route unavailable"}
+          </p>
+        )}
+        {ready && previewing && roadPath && roadPath.length >= 2 && (
+          <>
+            <p role="status" className="sr-only">Estimated road route shown.</p>
+            <p className="absolute bottom-6 left-2 rounded bg-card px-1.5 py-0.5 text-[10px] text-card-foreground shadow-sm">
+              <a href="https://openrouteservice.org/" target="_blank" rel="noreferrer" className="underline">© openrouteservice.org by HeiGIT</a>
+              {" · "}
+              <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">© OpenStreetMap contributors</a>
+            </p>
+          </>
+        )}
         {!ready && (
           <div role="status" className="absolute inset-0 flex items-center justify-center gap-2 bg-muted/40 text-sm text-muted-foreground">
             <FetchItLoader className="h-4 w-4 text-muted-foreground" /> Loading map…

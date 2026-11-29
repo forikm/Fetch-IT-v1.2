@@ -263,7 +263,8 @@ body:has([data-customer-workspace]) :is([data-slot="input"], [data-slot="textare
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--destructive) 45%, transparent);
 }
 @media (max-width: 639px) {
-  .mobile-fullscreen-dialog { --tw-translate-x: 0px !important; --tw-translate-y: 0px !important; top: var(--connection-height) !important; left: 0 !important; width: 100% !important; max-width: 100% !important; height: calc(100dvh - var(--connection-height)) !important; max-height: calc(100dvh - var(--connection-height)) !important; transform: none !important; translate: none !important; border-radius: 0 !important; border: 0; padding-top: var(--app-safe-top) !important; padding-bottom: env(safe-area-inset-bottom) !important; }
+  .mobile-fullscreen-dialog { --tw-translate-x: 0px !important; --tw-translate-y: 0px !important; top: var(--connection-height) !important; left: 0 !important; width: 100% !important; max-width: 100% !important; height: calc(100dvh - var(--connection-height)) !important; max-height: calc(100dvh - var(--connection-height)) !important; translate: none !important; border-radius: 0 !important; border: 0; padding-top: var(--app-safe-top) !important; padding-bottom: env(safe-area-inset-bottom) !important; }
+  .mobile-fullscreen-dialog:not([data-booking-dialog]) { transform: none !important; }
   [data-booking-dialog].mobile-fullscreen-dialog {
     top: calc(var(--booking-viewport-top, 0px) + var(--connection-height)) !important;
     height: calc(var(--booking-viewport-height, 100dvh) - var(--connection-height)) !important;

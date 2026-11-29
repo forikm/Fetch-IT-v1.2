@@ -9,7 +9,7 @@ import dynamic from "next/dynamic";
 import { PickupQrFallback } from "./pickup-qr-fallback";
 
 const PickupQrCode = dynamic(() => import("./pickup-qr-code"), {
-  loading: () => <p role="status" className="text-sm text-muted-foreground">Preparing pickup QR… You can still use the code below.</p>,
+  loading: () => <p role="status" className="text-sm text-muted-foreground">Loading pickup QR… Use the code below in the meantime.</p>,
 });
 
 // Mounted only while an accepted ride awaits boarding. Unmounting clears the
@@ -39,7 +39,7 @@ export function RidePickupOtp({ bookingId }: { bookingId: string }) {
       if (!res.ok) throw new Error(data.error || "Could not retrieve your pickup code.");
       if (request === requestSequence.current) { setOtp(data.otp); setExpiresAt(data.expiresAt); }
     } catch (error) {
-      if (request === requestSequence.current) setError(error instanceof Error ? error.message : "Please retry.");
+      if (request === requestSequence.current) setError(error instanceof Error ? error.message : "Try again.");
     } finally { if (request === requestSequence.current) setLoading(false); }
   }
 

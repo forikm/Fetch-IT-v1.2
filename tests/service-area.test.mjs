@@ -19,6 +19,7 @@ function load(file, dependencies) {
 const area = load("../src/lib/service-area.ts", { "../../public/service-area-data.json": data });
 const lingayen = { lat: 16.0206, lng: 120.2321, label: "Lingayen" };
 const dagupan = { lat: 16.0433, lng: 120.3333, label: "Dagupan" };
+const roadCoordinates = [[lingayen.lng, lingayen.lat], [120.28, 16.03], [dagupan.lng, dagupan.lat]];
 const manila = { lat: 14.6, lng: 120.98, label: "Forged label: Pangasinan" };
 const gulf = { lat: 16.1, lng: 120.23, label: "Lingayen" };
 const pantal = { lat: 16.045, lng: 120.329, label: "Pantal River" };
@@ -39,7 +40,7 @@ test("missing, nonnumeric and nonfinite coordinates cannot pass coverage", () =>
 
 function handlers() {
   const calls = { quotes: 0, writes: 0 };
-  const quote = () => { calls.quotes++; return { distanceKm: 10, straightLineKm: 8, surgeMultiplier: 1, fare: { totalFare: 100, baseFare: 50, currency: "PHP" }, etaMinutes: 20, vehicle: { id: "MOTORCYCLE", label: "Motor", includedKm: 1 } }; };
+  const quote = () => { calls.quotes++; return { routeCoordinates: roadCoordinates, distanceKm: 10, straightLineKm: 8, surgeMultiplier: 1, fare: { totalFare: 100, baseFare: 50, currency: "PHP" }, etaMinutes: 20, vehicle: { id: "MOTORCYCLE", label: "Motor", includedKm: 1 } }; };
   const session = { uid: "fixture", name: "Fixture", role: "CUSTOMER" };
   class CustomerError extends Error { constructor(message, status) { super(message); this.status = status; } }
   const dependencies = {
@@ -77,12 +78,14 @@ test("both APIs reject forged unavailable pickup and drop-off for rides and deli
   assert.equal(calls.quotes, 0);
   assert.equal(calls.writes, 0);
 });
-test("valid Pangasinan route still gets a fare for both services", async () => {
+test("valid Pangasinan route returns fare and road geometry for both services", async () => {
   const { fare } = handlers();
   for (const type of ["RIDE", "DELIVERY"]) {
     const response = await fare(new Request("https://fixture.invalid/api", { method: "POST", body: JSON.stringify({ pickup: lingayen, dropoff: dagupan, vehicleClass: "MOTORCYCLE", cargoWeightKg: 2, passengers: 1, type }) }));
     assert.equal(response.status, 200);
-    assert.equal((await response.json()).fare.totalFare, 100);
+    const quote = await response.json();
+    assert.equal(quote.fare.totalFare, 100);
+    assert.deepEqual(quote.routeCoordinates, roadCoordinates);
   }
 });
 

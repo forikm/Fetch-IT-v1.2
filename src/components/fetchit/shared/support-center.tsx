@@ -22,7 +22,7 @@ const status = (value: string) => ({ OPEN: "Open", IN_PROGRESS: "In progress", R
 export async function markSupportRead(ids: string[]) {
   if (!ids.length) return;
   await customerResponse(await fetch("/api/support/notifications", { method: "PATCH", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ids }) }), "Couldn’t mark replies as read. Please retry.");
+    body: JSON.stringify({ ids }) }), "Couldn’t mark replies as read. Try again.");
   window.dispatchEvent(new Event("fetchit:support-updated"));
 }
 
@@ -37,7 +37,7 @@ export function SupportCenter({ booking, initialTicketId, startComposing = false
   const url = `/api/support${booking ? `?bookingId=${encodeURIComponent(booking.id)}` : ""}`;
   async function refresh(signal?: AbortSignal) {
     try {
-      const data = await customerResponse<TicketPage>(await fetch(url, { cache: "no-store", signal }), "Couldn’t load your requests. Please retry.");
+      const data = await customerResponse<TicketPage>(await fetch(url, { cache: "no-store", signal }), "Couldn’t load support requests. Try again.");
       if (!signal?.aborted) {
         setPage(previous => {
           const seen = new Set(data.tickets.map(t => t.id));
@@ -86,7 +86,7 @@ function SupportConversation({ id, onBack, justCreated = false }: { id: string; 
   const [olderBusy, setOlderBusy] = useState(false);
   async function refresh(signal?: AbortSignal) {
     try {
-      const next = await customerResponse<Conversation>(await fetch(`/api/support/${encodeURIComponent(id)}`, { cache: "no-store", signal }), "Couldn’t load this conversation. Please retry.");
+      const next = await customerResponse<Conversation>(await fetch(`/api/support/${encodeURIComponent(id)}`, { cache: "no-store", signal }), "Couldn’t open this conversation. Try again.");
       if (signal?.aborted) return;
       setData(previous => {
         // Keep older pages when a new reply arrives during polling.
@@ -120,8 +120,8 @@ function SupportConversation({ id, onBack, justCreated = false }: { id: string; 
       <form className="space-y-3 border-t pt-4" onSubmit={async event => {
         event.preventDefault(); if (busy) return; setBusy(true); setError(""); setNotice("");
         try {
-          const result = await customerResponse<{ message: Message; reopened: boolean }>(await fetch(`/api/support/${encodeURIComponent(id)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: reply }) }), "Couldn’t send your reply. Your message is kept; please retry.");
-          saveReply(""); setNotice(result.reopened ? "Reply sent. Your request has been reopened." : "Reply sent.");
+          const result = await customerResponse<{ message: Message; reopened: boolean }>(await fetch(`/api/support/${encodeURIComponent(id)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message: reply }) }), "Couldn’t send your reply. Your draft is saved.");
+          saveReply(""); setNotice(result.reopened ? "Reply sent. Request reopened." : "Reply sent.");
           setData(previous => previous ? { ...previous, ticket: { ...previous.ticket, status: result.reopened ? "OPEN" : previous.ticket.status }, messages: [...previous.messages.filter(m => m.id !== result.message.id), result.message] } : previous);
           window.dispatchEvent(new Event("fetchit:support-updated"));
         } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
