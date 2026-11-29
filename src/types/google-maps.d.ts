@@ -22,6 +22,8 @@ declare namespace google.maps {
   interface MapOptions {
     center?: LatLngLiteral;
     zoom?: number;
+    backgroundColor?: string;
+    colorScheme?: "DARK" | "LIGHT";
     disableDefaultUI?: boolean;
     zoomControl?: boolean;
     fullscreenControl?: boolean;
@@ -38,7 +40,7 @@ declare namespace google.maps {
     setZoom(zoom: number): void;
     getZoom(): number | undefined;
     getCenter(): LatLng;
-    addListener(eventName: "idle" | "dragstart" | "dragend", handler: () => void): MapsEventListener;
+    addListener(eventName: "idle" | "dragstart" | "dragend" | "tilesloaded", handler: () => void): MapsEventListener;
     setOptions(options: MapOptions): void;
     moveCamera(options: { center?: LatLngLiteral; zoom?: number }): void;
     getBounds(): LatLngBounds | undefined;

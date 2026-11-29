@@ -23,6 +23,7 @@ const DEFAULT_CENTER = { lat: 16.0206, lng: 120.2321 };
 
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 const PIN_MOTION = "motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-safe:data-[dragging=true]:-translate-y-1.5";
+const MAP_TILE_TIMEOUT_MS = 15000;
 
 type Position = google.maps.LatLngLiteral;
 type SettledPin = Position & { draftKey: string; label: string | null };
@@ -178,24 +179,44 @@ export function LocationMap({
   // One-time map setup.
   useEffect(() => {
     let cancelled = false;
+    let tilesLoaded: google.maps.MapsEventListener | undefined;
+    let tileTimeout: number | undefined;
+    const finishWaitingForTiles = () => {
+      tilesLoaded?.remove();
+      tilesLoaded = undefined;
+      window.clearTimeout(tileTimeout);
+    };
     loadGoogleMaps()
       .then(() => {
-        if (cancelled || !containerRef.current) return;
+        const container = containerRef.current;
+        if (cancelled || !container) return;
         const center = initialCenter.current;
-        mapRef.current = new window.google.maps.Map(containerRef.current, {
+        const map = new window.google.maps.Map(container, {
           center: center ?? DEFAULT_CENTER,
           zoom: center ? 16 : 13,
+          backgroundColor: getComputedStyle(container).backgroundColor,
+          colorScheme: container.closest(".dark") ? "DARK" : "LIGHT",
           disableDefaultUI: true,
           zoomControl: false,
           gestureHandling: "greedy",
         });
+        mapRef.current = map;
         geocoderRef.current = new window.google.maps.Geocoder();
-        setReady(true);
+        // A constructed map can still be a blank canvas on a cold connection.
+        tilesLoaded = map.addListener("tilesloaded", () => {
+          finishWaitingForTiles();
+          if (!cancelled) setReady(true);
+        });
+        tileTimeout = window.setTimeout(() => {
+          finishWaitingForTiles();
+          if (!cancelled) setFailed(true);
+        }, MAP_TILE_TIMEOUT_MS);
       })
       .catch(() => { if (!cancelled) setFailed(true); });
 
     return () => {
       cancelled = true;
+      finishWaitingForTiles();
       mapRef.current = null;
       geocoderRef.current = null;
       confirmationPending.current = false;
@@ -428,7 +449,7 @@ export function LocationMap({
         role={previewing ? "region" : undefined}
         aria-label={previewing ? "Pickup and drop-off map preview" : undefined}
       >
-        <div ref={containerRef} className="absolute inset-0" />
+        <div ref={containerRef} className={styles.mapCanvas} inert={!ready} />
         {ready && previewing && roadStatus && (
           <p role="status" className="absolute left-2 top-2 rounded-md border bg-card px-2 py-1 text-xs text-card-foreground shadow-sm">
             {roadStatus === "loading" ? "Finding road route…" : "Road route unavailable"}
@@ -444,11 +465,9 @@ export function LocationMap({
             </p>
           </>
         )}
-        {!ready && (
-          <div role="status" className="absolute inset-0 flex items-center justify-center gap-2 bg-muted/40 text-sm text-muted-foreground">
-            <FetchItLoader className="h-4 w-4 text-muted-foreground" /> Loading map…
-          </div>
-        )}
+        <div data-ready={ready} aria-hidden={ready} className={cn("flex items-center justify-center text-sm text-muted-foreground", styles.loadingSurface)}>
+          {!ready && <p role="status" className="flex items-center gap-2"><FetchItLoader className="h-4 w-4" /> Loading map…</p>}
+        </div>
         {ready && !sheetPicker && !previewing && <MapZoomControls onZoomIn={() => { const map = mapRef.current; if (map) map.setZoom(Math.min(21, (map.getZoom() ?? 13) + 1)); }} onZoomOut={() => { const map = mapRef.current; if (map) map.setZoom(Math.max(3, (map.getZoom() ?? 13) - 1)); }} />}
         {/* Pin fixed to the center of the viewport — the map pans underneath it. */}
         {ready && !previewing && (

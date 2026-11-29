@@ -227,6 +227,11 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
   const [loadError, setLoadError] = useState<string | null>(null);
   const loadSequence = useRef(0);
   const [showNew, setShowNew] = useState(() => useAppStore.getState().newBookingRequested);
+  useEffect(() => {
+    if (!showNew || !online || offlineAccess) return;
+    // Start the map SDK while the booking rating check is still running.
+    void loadGoogleMaps().catch(() => {});
+  }, [showNew, online, offlineAccess]);
   const newBookingRequested = useAppStore(s => s.newBookingRequested);
   useEffect(() => { if (!newBookingRequested) return; let cancelled = false; queueMicrotask(() => { if (cancelled) return; setShowNew(true); useAppStore.getState().clearNewBookingRequest(); }); return () => { cancelled = true; }; }, [newBookingRequested]);
   const loadedQuery = useRef<string | null>(null);

@@ -1,3 +1,23 @@
+.mapCanvas,
+.loadingSurface {
+  position: absolute;
+  inset: 0;
+  background-color: var(--booking-map-surface, var(--muted));
+}
+
+.loadingSurface {
+  z-index: 1;
+}
+
+.mapCanvas {
+  z-index: 0;
+}
+
+.loadingSurface[data-ready="true"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .mapLabel {
   display: block;
   width: max-content;
@@ -24,6 +44,10 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .loadingSurface {
+    transition: opacity 200ms ease-out;
+  }
+
   .centerPinLabel {
     animation: appear 160ms ease-out;
   }
