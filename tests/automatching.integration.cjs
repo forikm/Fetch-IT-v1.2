@@ -103,7 +103,7 @@ async function main(){
    assert.equal(firstOffer.riderId,riders[1].user.id);
    assert(ok(await riders[1].http('/api/rider/available?includeMatched=true')).jobs.some(booking=>booking.id===fair.id));
    assert(!ok(await riders[0].http('/api/rider/available?includeMatched=true')).jobs.some(booking=>booking.id===fair.id));
-   pass('zero completed bookings wins the exclusive offer ahead of a closer rider with five completed rides and deliveries');
+   pass('zero completed passenger rides today wins the exclusive offer ahead of a closer rider with completed passenger rides today');
   } finally { await cancel(fair); }
  } finally {
   await db.booking.deleteMany({where:{customerId:state.customer.id,refCode:{in:history.map(booking=>booking.refCode)}}});
