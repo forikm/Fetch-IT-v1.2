@@ -28,6 +28,8 @@ declare namespace google.maps {
     mapTypeControl?: boolean;
     streetViewControl?: boolean;
     gestureHandling?: string;
+    keyboardShortcuts?: boolean;
+    isFractionalZoomEnabled?: boolean;
   }
 
   class Map {
@@ -36,7 +38,9 @@ declare namespace google.maps {
     setZoom(zoom: number): void;
     getZoom(): number | undefined;
     getCenter(): LatLng;
-    addListener(eventName: "idle" | "dragstart", handler: () => void): MapsEventListener;
+    addListener(eventName: "idle" | "dragstart" | "dragend", handler: () => void): MapsEventListener;
+    setOptions(options: MapOptions): void;
+    moveCamera(options: { center?: LatLngLiteral; zoom?: number }): void;
     getBounds(): LatLngBounds | undefined;
     fitBounds(bounds: LatLngBounds, padding?: number): void;
   }
@@ -47,7 +51,12 @@ declare namespace google.maps {
     contains(point: LatLngLiteral): boolean;
   }
 
+  class Point {
+    constructor(x: number, y: number);
+  }
+
   interface MarkerLabel {
+    className?: string;
     text: string;
     color?: string;
     fontSize?: string;
@@ -58,6 +67,7 @@ declare namespace google.maps {
     position?: LatLngLiteral;
     map?: Map;
     draggable?: boolean;
+    clickable?: boolean;
     visible?: boolean;
     label?: string | MarkerLabel;
     title?: string;
@@ -80,6 +90,7 @@ declare namespace google.maps {
   }
 
   interface Symbol {
+    labelOrigin?: Point;
     path: SymbolPath;
     fillColor?: string;
     fillOpacity?: number;

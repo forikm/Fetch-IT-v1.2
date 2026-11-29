@@ -38,7 +38,7 @@ import { pickupScheduleIso, pickupScheduleInput, formatPickupSchedule } from "@/
 // Customer dashboard — bookings list, booking form, live tracking modal.
 // All client-side; view state lives in this component.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   Package,
   MapPin,
@@ -54,6 +54,8 @@ import {
   CheckCircle2,
   AlertCircle,
   ArrowLeft,
+  ChevronDown,
+  Flag,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -92,8 +94,9 @@ import {
   type BookingStatus,
 } from "@/lib/constants";
 import { cn } from "@/lib/utils";
-import { PlaceAutocompleteInput } from "../shared/place-autocomplete-input";
-import { LocationMap } from "../shared/location-map";
+import { PlaceAutocompleteInput, type PlaceValue } from "../shared/place-autocomplete-input";
+import { LocationMap, type LocationPickerPanel } from "../shared/location-map";
+import bookingStyles from "./mobile-booking.module.css";
 import { StatusBadge } from "../shared/status-badge";
 import { LiveTrackingMap } from "../shared/live-tracking-map";
 import { RideTrackingView } from "./ride-tracking-view";
@@ -389,7 +392,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
       <Dialog open={showNew} onOpenChange={setShowNew}>
         <DialogContent
           data-booking-dialog=""
-          className="mobile-fullscreen-dialog top-0 left-0 translate-x-0 translate-y-0 sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 flex flex-col overflow-hidden p-0 sm:max-w-2xl sm:p-0"
+          className={cn("mobile-fullscreen-dialog top-0 left-0 translate-x-0 translate-y-0 sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 flex flex-col overflow-hidden p-0 sm:max-w-2xl sm:p-0", bookingStyles.dialog)}
           onPointerDownOutside={(e) => {
             // Google's address-suggestion dropdown (.pac-container) is
             // rendered directly on <body>, outside this dialog's own DOM
@@ -402,9 +405,9 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
             }
           }}
         >
-          <DialogHeader className="shrink-0 px-4 pt-4 sm:px-6">
+          <DialogHeader className={cn("shrink-0 px-4 pt-4 sm:px-6", bookingStyles.header)}>
             <DialogTitle className="flex items-center gap-2">
-              <ServiceIcon className="h-5 w-5 text-primary" /> Book a {isRide ? "ride" : "delivery"}
+              <ServiceIcon className={cn("h-5 w-5 text-primary", bookingStyles.titleIcon)} /> Book a {isRide ? "ride" : "delivery"}
             </DialogTitle>
             <DialogDescription className="sr-only">Set pickup, drop-off and booking details, then review your fare.</DialogDescription>
           </DialogHeader>
@@ -472,6 +475,15 @@ type BookingSubmissionResult = { booking?: Booking; checkoutUrl?: string; pendin
 type AttemptCheck = { key: string; status: "checking" | "missing" | "unavailable" };
 
 // ------------------------------ Booking form ------------------------------
+const MOBILE_BOOKING_QUERY = "(width < 40rem)";
+const MOBILE_BOOKING_SHEET_REVEAL = "motion-safe:max-sm:animate-in motion-safe:max-sm:slide-in-from-bottom-8 motion-safe:max-sm:duration-300 motion-safe:max-sm:ease-out";
+
+function subscribeToMobileBooking(onChange: () => void) {
+  const media = window.matchMedia(MOBILE_BOOKING_QUERY);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
+
 function BookingForm({
   bookingType,
   onCreate,
@@ -491,6 +503,8 @@ function BookingForm({
   const offlineAccess = useAppStore(state => state.offlineAccess);
   const isRide = bookingType === "RIDE";
   const connected = online && !offlineAccess;
+  const mobileBooking = useSyncExternalStore(subscribeToMobileBooking, () => window.matchMedia(MOBILE_BOOKING_QUERY).matches, () => false);
+  const ServiceIcon = isRide ? Car : Package;
   const emptyDraft = { pickupLabel: "", pickupLat: "", pickupLng: "", dropoffLabel: "", dropoffLat: "", dropoffLng: "", vehicleClass: "MOTORCYCLE" as VehicleClass, cargoWeightKg: "2", passengers: "1", cargoNotes: "", scheduledAt: "" };
   const [draft, setDraft] = useCustomerData(userId, isRide ? "ride-booking-draft" : "delivery-draft", emptyDraft, true);
   const [resumingDraft] = useState(() => !initialBooking && Boolean(draft.pickupLabel || draft.dropoffLabel));
@@ -549,7 +563,7 @@ function BookingForm({
   const [step, setStep] = useState<0 | 1 | 2 | 3>(() => pendingSubmission && !initialBooking ? 3 : 0);
   const [reviewDraft, setReviewDraft] = useState<typeof draft | null>(null);
   const [pinPicker, setPinPicker] = useState<"pickup" | "dropoff" | null>(null);
-  const mapTarget = connected ? pinPicker : null;
+  const mapTarget = connected && !mobileBooking ? pinPicker : null;
   const stepContent = useRef<HTMLDivElement>(null);
   function goToStep(next: 0 | 1 | 2 | 3) {
     setError(null);
@@ -564,6 +578,11 @@ function BookingForm({
     if (!saveChanges && reviewDraft) setDraft(reviewDraft);
     setReviewDraft(null);
     goToStep(3);
+  }
+  function goBack() {
+    if (reviewDraft) returnToReview(false);
+    else if (step === 0) onCancel();
+    else goToStep((step - 1) as 0 | 1 | 2);
   }
   useEffect(() => {
     stepContent.current?.scrollTo({ top: 0 });
@@ -849,6 +868,109 @@ function BookingForm({
   const dropoffChosen = !!area && !dropoffIssue && !!dropoffLabel && (!connected || !!(dropoffLat && dropoffLng));
   const stepLabels = ["Pickup", "Drop-off", "Details", "Review"];
   const mapIsPickup = mapTarget === "pickup";
+  const routePreview = mobileBooking && connected && step >= 2 && pickupChosen && dropoffChosen ? {
+    pickup: { lat: Number(pickupLat), lng: Number(pickupLng), label: pickupLabel },
+    dropoff: { lat: Number(dropoffLat), lng: Number(dropoffLng), label: dropoffLabel },
+  } : undefined;
+
+  function selectPlace(target: "pickup" | "dropoff", place: PlaceValue) {
+    setDraft(previous => target === "pickup"
+      ? { ...previous, pickupLabel: place.label, pickupLat: String(place.lat), pickupLng: String(place.lng) }
+      : { ...previous, dropoffLabel: place.label, dropoffLat: String(place.lat), dropoffLng: String(place.lng) });
+  }
+
+  function advanceLocation(target: "pickup" | "dropoff") {
+    if (reviewDraft) returnToReview(true);
+    else goToStep(target === "pickup" ? 1 : 2);
+  }
+
+  function locationFields(target: "pickup" | "dropoff") {
+    const isPickup = target === "pickup";
+    const name = isPickup ? "pickup" : "drop-off";
+    const label = isPickup ? pickupLabel : dropoffLabel;
+    const lat = isPickup ? pickupLat : dropoffLat;
+    const lng = isPickup ? pickupLng : dropoffLng;
+    const setLabel = isPickup ? setPickupLabel : setDropoffLabel;
+    const id = isPickup ? "booking-pickup" : "booking-dropoff";
+    const clearCoordinates = () => {
+      setDraft(previous => isPickup ? { ...previous, pickupLat: "", pickupLng: "" } : { ...previous, dropoffLat: "", dropoffLng: "" });
+    };
+    return (
+      <>
+        <div className="flex items-center justify-between">
+          <Label htmlFor={id} className="flex items-center gap-1.5 text-sm font-medium">
+            <MapPin className={cn("h-4 w-4", isPickup ? "text-emerald-600" : "text-rose-600")} /> {isPickup ? "Pickup" : "Drop-off"}
+          </Label>
+          <Button type="button" size="sm" variant="ghost" disabled={!connected} onClick={() => fillCurrentLocation(target)} className="min-h-12 text-base">
+            Use my location
+          </Button>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {connected ? <PlaceAutocompleteInput
+            id={id}
+            onTextChange={setLabel}
+            guidance={(isPickup ? pickupChosen : dropoffChosen) ? null : "Select an address from the list."}
+            placeholder={`Search ${name} address`}
+            value={label}
+            onInvalid={clearCoordinates}
+            onChange={place => selectPlace(target, place)}
+            required
+          /> : <Input id={id} aria-label={`${isPickup ? "Pickup" : "Drop-off"} address`} className="sm:col-span-3" placeholder={`Type ${name} address or choose a saved place`} value={label} onChange={event => { setLabel(event.target.value); clearCoordinates(); }} />}
+        </div>
+        <SavedPlaces place={label && lat && lng ? { label, lat: Number(lat), lng: Number(lng) } : null} onSelect={place => selectPlace(target, place)} />
+      </>
+    );
+  }
+
+  function pickerPanel(target: "pickup" | "dropoff", panel: LocationPickerPanel) {
+    const isPickup = target === "pickup";
+    const name = isPickup ? "pickup" : "drop-off";
+    const label = isPickup ? pickupLabel : dropoffLabel;
+    const chosen = isPickup ? pickupChosen : dropoffChosen;
+    const title = panel.resolvingPin ? "Looking up address…" : panel.pinLabel ?? (chosen ? label : panel.mapAvailable ? "Move the map to place your pin" : `Enter a ${name} address`);
+    return (
+      <section className={bookingStyles.pickerSheet} aria-label={`Choose ${name}`}>
+        <h2 className={bookingStyles.sheetTitle}>Choose {name}</h2>
+        <details className={bookingStyles.addressDetails}>
+          <summary className={bookingStyles.addressSummary}>
+            <span className={bookingStyles.addressIcon} aria-hidden="true">{isPickup ? <MapPin /> : <Flag />}</span>
+            <span className={bookingStyles.addressText}>
+              <strong aria-live="polite">{title}</strong>
+              <span>{chosen || panel.pinLabel ? "Search or use a saved place" : "Pangasinan · Search or use a saved place"}</span>
+            </span>
+            <ChevronDown className={bookingStyles.addressChevron} aria-hidden="true" />
+          </summary>
+          <div className="space-y-3 pt-3">
+            {isPickup && !reviewDraft && resumingDraft && connected && <p role="status" className="text-sm text-muted-foreground">Draft restored.</p>}
+            {locationFields(target)}
+            {chosen && panel.confirmButton && <Button type="button" className="w-full" variant="outline" onClick={() => advanceLocation(target)}>Use selected address</Button>}
+          </div>
+        </details>
+        {panel.coverageWarning && <p role="status" className="text-sm text-destructive">{panel.coverageWarning}</p>}
+        {panel.confirmButton ?? (
+          <Button type="button" className={bookingStyles.primaryAction} disabled={!chosen} onClick={() => advanceLocation(target)}>
+            {reviewDraft ? "Save changes" : isPickup ? "Next: drop-off" : "Next: details"}
+          </Button>
+        )}
+      </section>
+    );
+  }
+
+
+  function routeSummary() {
+    return (
+    <section aria-label="Route summary" className="space-y-1 rounded-xl border px-3 py-2 sm:space-y-3 sm:p-3">
+      {([
+        { label: "Pickup", address: pickupLabel, editStep: 0, color: "text-emerald-600" },
+        { label: "Drop-off", address: dropoffLabel, editStep: 1, color: "text-rose-600" },
+      ] as const).map(place => <div key={place.label} className="flex items-start gap-2">
+        <MapPin className={`mt-1 h-4 w-4 shrink-0 ${place.color}`} />
+        <div className="min-w-0 flex-1"><p className="text-sm text-muted-foreground">{place.label}</p><p className="break-words text-sm [overflow-wrap:anywhere]">{place.address}</p></div>
+        <Button type="button" variant="ghost" size="sm" disabled={submitting || attemptStatus === "checking"} aria-label={`Edit ${place.label.toLowerCase()}`} onClick={() => editFromReview(place.editStep)} className="min-h-12 px-3 text-sm">Edit</Button>
+      </div>)}
+    </section>
+    );
+  }
 
   return (
     <form
@@ -864,23 +986,25 @@ function BookingForm({
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
       {!mapTarget && locationFeedback && ((step === 0 && locationFeedback.target === "pickup") || (step === 1 && locationFeedback.target === "dropoff")) && <p role="status" className="mx-4 rounded-xl border bg-muted/30 p-3 text-sm sm:mx-6">{locationFeedback.message}</p>}
+      {mobileBooking && <Button type="button" size="icon" variant="outline" className={bookingStyles.headerBack} onClick={goBack} disabled={submitting || attemptStatus === "checking"} aria-label={reviewDraft ? "Cancel edit" : step === 0 ? "Back to booking dashboard" : "Back to previous step"}><ArrowLeft /></Button>}
       {/* Step indicator */}
-      <div aria-label="Booking progress" className="grid shrink-0 grid-cols-4 gap-1 border-b px-4 py-3 text-sm font-medium text-muted-foreground sm:px-6">
+      <div aria-label="Booking progress" className={cn("grid shrink-0 grid-cols-4 gap-1 border-b px-4 py-3 text-sm font-medium text-muted-foreground sm:px-6", bookingStyles.progress)}>
         {stepLabels.map((label, i) => {
           const complete = i < step || (reviewDraft !== null && i < 3 && i !== step);
           return (
-          <div key={label} aria-current={i === step ? "step" : undefined} className="flex justify-center">
+          <div key={label} aria-current={i === step ? "step" : undefined} className={cn("flex justify-center", bookingStyles.progressItem)}>
             <span
               className={`flex flex-col items-center gap-1 whitespace-nowrap sm:flex-row ${i === step ? "text-foreground" : ""}`}
             >
               <span
-                className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${
+                data-step-state={complete ? "complete" : i === step ? "current" : "upcoming"}
+                className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[11px]", bookingStyles.stepNumber,
                   complete
                     ? "bg-primary text-primary-foreground"
                     : i === step
                       ? "border-2 border-primary text-primary"
                       : "border text-muted-foreground"
-                }`}
+                )}
               >
                 {complete ? <CheckCircle2 className="h-3.5 w-3.5" /> : i + 1}
               </span>
@@ -901,115 +1025,74 @@ function BookingForm({
             pinColor={mapIsPickup ? "#16a34a" : "#dc2626"}
             confirmLabel={mapIsPickup ? "Use this pickup" : "Use this drop-off"}
             onBackToSearch={() => setPinPicker(null)}
-            onConfirm={(place) => {
-              const location = mapIsPickup
-                ? { pickupLabel: place.label, pickupLat: String(place.lat), pickupLng: String(place.lng) }
-                : { dropoffLabel: place.label, dropoffLat: String(place.lat), dropoffLng: String(place.lng) };
-              setDraft((previous) => ({ ...previous, ...location }));
-              if (reviewDraft) {
-                setReviewDraft(null);
-                goToStep(3);
-              } else {
-                goToStep(mapIsPickup ? 1 : 2);
-              }
-            }}
+            onConfirm={place => { const target = mapIsPickup ? "pickup" : "dropoff"; selectPlace(target, place); advanceLocation(target); }}
           />
         </div>
       ) : (
       <>
-      <div ref={stepContent} role="region" aria-label={stepLabels[step]} tabIndex={-1} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 outline-none sm:px-6">
+      <div ref={stepContent} role="region" aria-label={stepLabels[step]} tabIndex={-1} className={mobileBooking ? bookingStyles.stage : "min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 outline-none sm:px-6"}>
+      {(!mobileBooking || reviewDraft || (!connected && step < 3) || coverageError || !area) && <div className={mobileBooking ? bookingStyles.notices : "space-y-4"}>
       {reviewDraft && <p role="status" className="text-sm font-medium">Editing {stepLabels[step].toLowerCase()}</p>}
-      {step === 0 && !reviewDraft && resumingDraft && connected && <p role="status" className="text-sm text-muted-foreground">Draft restored.</p>}
+      {!mobileBooking && step === 0 && !reviewDraft && resumingDraft && connected && <p role="status" className="text-sm text-muted-foreground">Draft restored.</p>}
       {!connected && step < 3 && <p role="status" className="rounded-lg border bg-muted/30 p-3 text-sm">You can edit your saved draft offline.</p>}
       {coverageError && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{coverageError}</p>}
       {!area && <p role="status" className="text-sm text-muted-foreground">{coverageFailed ? "Service-area checks couldn’t load. Refresh this page before booking." : "Checking service area…"}</p>}
 
 
+      {coverageError && <details className="text-sm text-muted-foreground"><summary className="min-h-12 cursor-pointer py-3">Service coverage</summary><p>Fetch-It serves supported locations in Pangasinan. Coverage data from <a className="underline" href="https://www.geoboundaries.org/api/current/gbOpen/PHL/ADM2/" target="_blank" rel="noreferrer">geoBoundaries / OCHA</a> and <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>. <a className="underline" href="/service-area-data.json" target="_blank" rel="noreferrer">Coverage data (ODbL)</a></p></details>}
+      </div>}
+
       {/* Step 0: Pickup */}
       {step === 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="booking-pickup" className="text-sm font-medium flex items-center gap-1.5">
-              <MapPin className="h-4 w-4 text-emerald-600" /> Pickup
-            </Label>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={!connected}
-              onClick={() => fillCurrentLocation("pickup")}
-              className="min-h-12 text-base"
-            >
-              Use my location
-            </Button>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {connected ? <PlaceAutocompleteInput
-              id="booking-pickup"
-              guidance={pickupChosen ? null : "Select an address from the list."}
-              onTextChange={setPickupLabel}
-              placeholder="Search pickup address"
-              value={pickupLabel}
-              onInvalid={() => { setPickupLat(""); setPickupLng(""); }}
-              onChange={(place) => {
-                setPickupLabel(place.label);
-                setPickupLat(String(place.lat));
-                setPickupLng(String(place.lng));
-              }}
-              required
-            /> : <Input id="booking-pickup" aria-label="Pickup address" className="sm:col-span-3" placeholder="Type pickup address or choose a saved place" value={pickupLabel} onChange={(e) => { setPickupLabel(e.target.value); setPickupLat(""); setPickupLng(""); }} />}
-
-          </div>
-          <SavedPlaces place={pickupLabel && pickupLat && pickupLng ? { label: pickupLabel, lat: Number(pickupLat), lng: Number(pickupLng) } : null} onSelect={(place) => { setPickupLabel(place.label); setPickupLat(String(place.lat)); setPickupLng(String(place.lng)); }} />
-          {connected && <Button type="button" variant="outline" className="w-full" onClick={() => setPinPicker("pickup")}><MapPin />Choose on map</Button>}
+        <div className={mobileBooking ? bookingStyles.locationStep : "space-y-3"}>
+          {!mobileBooking && locationFields("pickup")}
+          {!mobileBooking && connected && <Button type="button" variant="outline" className="w-full" onClick={() => setPinPicker("pickup")}><MapPin />Choose on map</Button>}
+          {mobileBooking && (connected ? <LocationMap
+            restrictToServiceArea
+            animatePin
+            lat={pickupLat ? Number(pickupLat) : null}
+            lng={pickupLng ? Number(pickupLng) : null}
+            pinColor="#16a34a"
+            confirmLabel="Use this pickup"
+            className={bookingStyles.mapFrame}
+            mapClassName={bookingStyles.mapViewport}
+            renderPickerPanel={panel => pickerPanel("pickup", panel)}
+            pickerButtonClassName={bookingStyles.primaryAction}
+            onConfirm={place => { selectPlace("pickup", place); advanceLocation("pickup"); }}
+          /> : pickerPanel("pickup", { mapAvailable: false }))}
         </div>
       )}
 
-      {/* Step 1: Drop-off */}
-      {step === 1 && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="booking-dropoff" className="text-sm font-medium flex items-center gap-1.5">
-              <MapPin className="h-4 w-4 text-rose-600" /> Drop-off
-            </Label>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              disabled={!connected}
-              onClick={() => fillCurrentLocation("dropoff")}
-              className="min-h-12 text-base"
-            >
-              Use my location
-            </Button>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {connected ? <PlaceAutocompleteInput
-              id="booking-dropoff"
-              guidance={dropoffChosen ? null : "Select an address from the list."}
-              onTextChange={setDropoffLabel}
-              placeholder="Search drop-off address"
-              value={dropoffLabel}
-              onInvalid={() => { setDropoffLat(""); setDropoffLng(""); }}
-              onChange={(place) => {
-                setDropoffLabel(place.label);
-                setDropoffLat(String(place.lat));
-                setDropoffLng(String(place.lng));
-              }}
-              required
-            /> : <Input id="booking-dropoff" aria-label="Drop-off address" className="sm:col-span-3" placeholder="Type drop-off address or choose a saved place" value={dropoffLabel} onChange={(e) => { setDropoffLabel(e.target.value); setDropoffLat(""); setDropoffLng(""); }} />}
-
-          </div>
-          <SavedPlaces place={dropoffLabel && dropoffLat && dropoffLng ? { label: dropoffLabel, lat: Number(dropoffLat), lng: Number(dropoffLng) } : null} onSelect={(place) => { setDropoffLabel(place.label); setDropoffLat(String(place.lat)); setDropoffLng(String(place.lng)); }} />
-          {connected && <Button type="button" variant="outline" className="w-full" onClick={() => setPinPicker("dropoff")}><MapPin />Choose on map</Button>}
+      {/* Keep the drop-off map mounted as it becomes the route preview. */}
+      {(step === 1 || routePreview) && (
+        <div className={mobileBooking ? bookingStyles.locationStep : "space-y-3"}>
+          {!mobileBooking && locationFields("dropoff")}
+          {!mobileBooking && connected && <Button type="button" variant="outline" className="w-full" onClick={() => setPinPicker("dropoff")}><MapPin />Choose on map</Button>}
+          {mobileBooking && (connected ? <LocationMap
+            restrictToServiceArea
+            animatePin
+            routePreview={routePreview}
+            previewDropoffAddress={step === 1}
+            selectedLabel={dropoffLabel}
+            lat={dropoffLat ? Number(dropoffLat) : null}
+            lng={dropoffLng ? Number(dropoffLng) : null}
+            pinColor="#bd4c1d"
+            confirmLabel="Use this drop-off"
+            className={bookingStyles.mapFrame}
+            mapClassName={bookingStyles.mapViewport}
+            renderPickerPanel={step === 1 ? panel => pickerPanel("dropoff", panel) : undefined}
+            pickerButtonClassName={bookingStyles.primaryAction}
+            onConfirm={place => { selectPlace("dropoff", place); advanceLocation("dropoff"); }}
+          /> : pickerPanel("dropoff", { mapAvailable: false }))}
         </div>
       )}
 
       {/* Step 2: Booking details */}
       {step === 2 && (
-        <div className="space-y-4">
+        <div className={cn("space-y-4", mobileBooking && bookingStyles.tripSheet, mobileBooking && MOBILE_BOOKING_SHEET_REVEAL)}>
+          {mobileBooking && <h2 className={bookingStyles.sheetTitle}>{isRide ? "Ride details" : "Delivery details"}</h2>}
           {connected && !coverageError && (!pickupChosen || !dropoffChosen) && <p className="rounded-lg border bg-muted/30 p-3 text-sm">Go back to confirm both addresses.</p>}
-          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4 [&>*]:min-w-0">
+          <div className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4 [&>*]:min-w-0", bookingStyles.detailFields)}>
             <div className="space-y-2">
               <Label htmlFor="vc">Vehicle</Label>
               <Select value={vehicleClass} onValueChange={(v) => setVehicleClass(v as VehicleClass)}>
@@ -1080,27 +1163,26 @@ function BookingForm({
 
       {/* Step 3: Review and payment */}
       {step === 3 && (
-        <div className="space-y-2.5 sm:space-y-4">
-          <section aria-label="Route summary" className="space-y-1 rounded-xl border px-3 py-2 sm:space-y-3 sm:p-3">
-            {([
-              { label: "Pickup", address: pickupLabel, editStep: 0, color: "text-emerald-600" },
-              { label: "Drop-off", address: dropoffLabel, editStep: 1, color: "text-rose-600" },
-            ] as const).map(place => <div key={place.label} className="flex items-start gap-2">
-              <MapPin className={`mt-1 h-4 w-4 shrink-0 ${place.color}`} />
-              <div className="min-w-0 flex-1"><p className="text-sm text-muted-foreground">{place.label}</p><p className="break-words text-sm [overflow-wrap:anywhere]">{place.address}</p></div>
-              <Button type="button" variant="ghost" size="sm" disabled={submitting || attemptStatus === "checking"} aria-label={`Edit ${place.label.toLowerCase()}`} onClick={() => editFromReview(place.editStep)} className="min-h-12 px-3 text-sm">Edit</Button>
-            </div>)}
-          </section>
-          <section aria-label="Booking details summary" className="rounded-xl bg-muted/30 p-3">
+        <div className={cn("space-y-2.5 sm:space-y-4", mobileBooking && bookingStyles.tripSheet, mobileBooking && MOBILE_BOOKING_SHEET_REVEAL)}>
+          {mobileBooking && <h2 className={bookingStyles.sheetTitle}>Review booking</h2>}
+          {!mobileBooking && routeSummary()}
+          <section aria-label="Booking details summary" className={cn("rounded-xl bg-muted/30 p-3", bookingStyles.reviewCard)}>
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 space-y-1 text-sm">
+              {mobileBooking && <span className={bookingStyles.addressIcon} aria-hidden="true"><ServiceIcon /></span>}
+              <div className="min-w-0 flex-1 space-y-1 text-sm">
                 <p className="font-medium">{v.label} · {isRide ? `${passengers} passenger${Number(passengers) === 1 ? "" : "s"}` : `${cargoWeightKg} kg`}</p>
                 <p className="text-muted-foreground">{scheduledAt ? `Pickup ${formatPickupSchedule(pickupScheduleIso(scheduledAt)!)} Philippine time` : "Pickup now"}</p>
                 {!scheduleValid && <p role="alert" className="text-destructive">Pickup time has passed. Edit the details to choose a new time.</p>}
                 {!isRide && cargoNotes && <p className="break-words text-muted-foreground [overflow-wrap:anywhere]">{cargoNotes}</p>}
               </div>
-              <Button type="button" variant="ghost" size="sm" disabled={submitting || attemptStatus === "checking"} aria-label="Edit booking details" onClick={() => editFromReview(2)} className="min-h-12 px-3 text-sm">Edit</Button>
+              {mobileBooking ? (
+                <div className="shrink-0 space-y-1 text-right" aria-live="polite">
+                  <p className="text-xs text-muted-foreground">Estimated fare</p>
+                  <strong className="text-xl tabular-nums">{estimate ? formatPeso(estimate.fare.totalFare) : "—"}</strong>
+                </div>
+              ) : <Button type="button" variant="ghost" size="sm" disabled={submitting || attemptStatus === "checking"} aria-label="Edit booking details" onClick={() => editFromReview(2)} className="min-h-12 px-3 text-sm">Edit</Button>}
             </div>
+            {mobileBooking && <Button type="button" variant="ghost" size="sm" disabled={submitting || attemptStatus === "checking"} aria-label="Edit booking details" onClick={() => editFromReview(2)} className="min-h-12 px-3 text-sm">Edit details</Button>}
           </section>
 
           <div className="space-y-2">
@@ -1110,15 +1192,15 @@ function BookingForm({
           </div>
 
           {estimate && <BookingFareBreakdown estimate={estimate} bookingType={bookingType} pricedPassengers={isRide && vehicleClass === "TRICYCLE" ? Number(passengers) : 1} />}
+          {mobileBooking && routeSummary()}
 
         </div>
       )}
-      {coverageError && <details className="text-sm text-muted-foreground"><summary className="min-h-12 cursor-pointer py-3">Service coverage</summary><p>Fetch-It serves supported locations in Pangasinan. Coverage data from <a className="underline" href="https://www.geoboundaries.org/api/current/gbOpen/PHL/ADM2/" target="_blank" rel="noreferrer">geoBoundaries / OCHA</a> and <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>. <a className="underline" href="/service-area-data.json" target="_blank" rel="noreferrer">Coverage data (ODbL)</a></p></details>}
       </div>
 
       {/* Navigation */}
-      <div className="shrink-0 space-y-3 border-t bg-background px-4 py-3 sm:px-6">
-      {step === 3 && estimate && <div className="flex items-baseline justify-between gap-2" role="status"><span className="text-sm font-medium">Total fare</span><strong className="text-2xl tabular-nums">{formatPeso(estimate.fare.totalFare)}</strong></div>}
+      {(!mobileBooking || step >= 2) && <div key={mobileBooking ? step : undefined} className={cn("shrink-0 space-y-3 border-t bg-background px-4 py-3 sm:px-6", bookingStyles.footer, mobileBooking && MOBILE_BOOKING_SHEET_REVEAL)}>
+      {step === 3 && !mobileBooking && estimate && <div className="flex items-baseline justify-between gap-2" role="status"><span className="text-sm font-medium">Total fare</span><strong className="text-2xl tabular-nums">{formatPeso(estimate.fare.totalFare)}</strong></div>}
       {step === 3 && error && <p role="alert" className="flex items-start gap-2 text-sm text-destructive"><AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />{error}</p>}
       {step === 3 && !connected && <p id="booking-reconnect-hint" role="status" className="text-sm text-muted-foreground">{needsStatusCheck ? "Connect to check your booking. Your draft is saved." : "Connect to get a fare. Your draft is saved."}</p>}
       {step === 3 && connected && !submitting && attemptCheck && attemptStatus === "missing" && <p role="status" className="text-sm text-muted-foreground">No booking found yet. Confirm again to retry the same request.</p>}
@@ -1135,13 +1217,15 @@ function BookingForm({
           type="button"
           variant="outline"
           disabled={submitting || attemptStatus === "checking"}
-          onClick={() => reviewDraft ? returnToReview(false) : step === 0 ? onCancel() : goToStep((step - 1) as 0 | 1 | 2)}
+          onClick={goBack}
+          className={mobileBooking ? "hidden" : undefined}
         >
           {reviewDraft ? "Cancel edit" : step === 0 ? "Cancel" : "Back"}
         </Button>
         {step < 3 ? (
           <Button
             type="button"
+            className={mobileBooking ? bookingStyles.primaryAction : undefined}
             aria-describedby={connected && step < 2 && !(step === 0 ? pickupChosen : dropoffChosen) ? `booking-${step === 0 ? "pickup" : "dropoff"}-guidance` : undefined}
             disabled={step === 0 ? !pickupChosen : step === 1 ? !dropoffChosen : !pickupChosen || !dropoffChosen || !detailsValid}
             onClick={() => reviewDraft ? returnToReview(true) : goToStep((step + 1) as 1 | 2 | 3)}
@@ -1149,17 +1233,17 @@ function BookingForm({
             {reviewDraft ? "Save changes" : step === 2 ? "Review booking" : step === 0 ? "Next: drop-off" : "Next: details"}
           </Button>
         ) : needsStatusCheck && !submitting ? (
-          <Button type="button" className="min-h-14 min-w-0 px-3 text-base" onClick={() => void handleCheckBooking()} disabled={!connected || attemptStatus === "checking"} aria-describedby={connected ? undefined : "booking-reconnect-hint"}>
+          <Button type="button" className={cn("min-h-14 min-w-0 px-3 text-base", mobileBooking && bookingStyles.primaryAction)} onClick={() => void handleCheckBooking()} disabled={!connected || attemptStatus === "checking"} aria-describedby={connected ? undefined : "booking-reconnect-hint"}>
             {attemptStatus === "checking" ? <><FetchItLoader className="h-4 w-4" /><span role="status">Checking status…</span></> : "Check booking status"}
           </Button>
         ) : (
-          <Button type="button" className="min-h-14 min-w-0 px-3 text-base" onClick={handleConfirmBooking} disabled={!connected || submitting || estimating || !estimate || estimatedKey !== fareKey || !canEstimate()} aria-describedby={connected ? undefined : "booking-reconnect-hint"}>
+          <Button type="button" className={cn("min-h-14 min-w-0 px-3 text-base", mobileBooking && bookingStyles.primaryAction)} onClick={handleConfirmBooking} disabled={!connected || submitting || estimating || !estimate || estimatedKey !== fareKey || !canEstimate()} aria-describedby={connected ? undefined : "booking-reconnect-hint"}>
             {submitting ? <FetchItLoader className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
             {submitting ? "Submitting…" : paymentMethod === "CASH" ? "Confirm booking" : "Continue to payment"}
           </Button>
         )}
       </DialogFooter>
-      </div>
+      </div>}
       </>
       )}
     </form>

@@ -1,0 +1,296 @@
+@media (width < 40rem) {
+  .dialog {
+    --background: #f8f7f2;
+    --foreground: #183b33;
+    --card: #fffefa;
+    --muted: #eeefe8;
+    --muted-foreground: #526459;
+    --border: #dfe4da;
+    --input: #d7dfd4;
+    --primary: #bd4c1d;
+    --primary-foreground: #fffefa;
+    --ring: #bd4c1d;
+    --booking-sheet: #fffefa;
+    --booking-address-icon: #f4e8d8;
+    --booking-complete: #e6eee4;
+    --booking-disabled: #e3e7dd;
+    --booking-map-surface: #e8ebde;
+    gap: 0;
+    animation: none;
+    color: var(--foreground);
+  }
+
+  :global(.dark) .dialog {
+    --background: #10251e;
+    --foreground: #e6f1e9;
+    --card: #172f26;
+    --muted: #20392e;
+    --muted-foreground: #afc5b7;
+    --border: #345444;
+    --input: #3b5e4d;
+    --primary: #f0a372;
+    --primary-foreground: #172f26;
+    --ring: #f0a372;
+    --booking-sheet: #172f26;
+    --booking-address-icon: #473628;
+    --booking-complete: #244638;
+    --booking-disabled: #31483d;
+  }
+
+  .header {
+    justify-content: center;
+    min-height: 3.75rem;
+    padding: 0 4rem;
+    text-align: left;
+  }
+
+  .titleIcon {
+    display: none;
+  }
+
+
+  .dialog :global([data-slot="dialog-close"]),
+  .headerBack {
+    position: absolute;
+    z-index: 2;
+    top: calc(0.625rem + var(--app-safe-top, env(safe-area-inset-top)));
+    display: grid;
+    width: 2.5rem;
+    height: 2.5rem;
+    place-items: center;
+    border-radius: 0.8rem;
+    color: var(--foreground);
+  }
+
+  .dialog :global([data-slot="dialog-close"]) {
+    right: 0.75rem;
+    background: transparent;
+    opacity: 1;
+  }
+
+  .headerBack {
+    left: 0.875rem;
+    background: var(--booking-sheet);
+  }
+
+  .progress {
+    position: relative;
+    padding: 0.25rem 0.625rem 0.625rem;
+    font-size: 0.6875rem;
+    text-align: center;
+  }
+
+  .progress::before {
+    position: absolute;
+    inset: 0.875rem 13% auto;
+    height: 1px;
+    background: var(--border);
+    content: "";
+  }
+
+  .progressItem {
+    position: relative;
+  }
+
+  .progressItem[aria-current="step"] {
+    font-weight: 700;
+  }
+
+  .stepNumber {
+    width: 1.25rem;
+    height: 1.25rem;
+    background: var(--background);
+  }
+
+  .stepNumber[data-step-state="current"] {
+    border: 1px solid var(--primary);
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+
+  .stepNumber[data-step-state="complete"] {
+    border: 1px solid var(--border);
+    background: var(--booking-complete);
+    color: var(--foreground);
+  }
+
+  .stage {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    overflow: hidden;
+    outline: none;
+    background: var(--booking-map-surface);
+  }
+
+  .notices {
+    display: grid;
+    flex: none;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    background: var(--background);
+  }
+
+  .locationStep {
+    display: contents;
+  }
+
+  .mapFrame {
+    display: flex;
+    min-height: 0;
+    flex: 1 1 0;
+    flex-direction: column;
+  }
+
+  .mapViewport {
+    min-height: 0;
+    flex: 1 1 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--booking-map-surface);
+  }
+
+  .pickerSheet,
+  .tripSheet {
+    position: relative;
+    z-index: 1;
+    min-width: 0;
+    min-height: 0;
+    padding: 1.25rem 1rem 1rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border-radius: 1.375rem 1.375rem 0 0;
+    background: var(--booking-sheet);
+    box-shadow: 0 -3px 14px color-mix(in srgb, var(--foreground), transparent 94%);
+  }
+
+  .detailFields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr);
+    gap: 0.75rem;
+  }
+
+  .reviewCard {
+    border: 1px solid var(--border);
+    background: var(--background);
+  }
+
+  .pickerSheet::before,
+  .tripSheet::before {
+    position: absolute;
+    inset: 0.55rem auto auto 50%;
+    width: 2.125rem;
+    height: 0.1875rem;
+    border-radius: 0.1875rem;
+    translate: -50% 0;
+    background: var(--input);
+    content: "";
+  }
+
+  .pickerSheet {
+    display: grid;
+    flex: 0 1 auto;
+    max-height: 65%;
+    gap: 0.75rem;
+    margin-top: auto;
+    padding-bottom: max(1.125rem, env(safe-area-inset-bottom));
+  }
+
+  .sheetTitle {
+    font-size: 1.125rem;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .addressDetails {
+    min-width: 0;
+  }
+
+  .addressSummary {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.625rem;
+    list-style: none;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--background);
+    cursor: pointer;
+  }
+
+  .addressSummary::-webkit-details-marker {
+    display: none;
+  }
+
+  .addressIcon {
+    display: grid;
+    width: 1.875rem;
+    height: 1.875rem;
+    place-items: center;
+    border-radius: 0.5625rem;
+    background: var(--booking-address-icon);
+    color: var(--primary);
+  }
+
+  .addressIcon svg,
+  .addressChevron {
+    width: 0.9375rem;
+    height: 0.9375rem;
+  }
+
+  .addressText {
+    display: grid;
+    gap: 0.1875rem;
+    overflow-wrap: anywhere;
+    font-size: 0.8125rem;
+    line-height: 1.25;
+  }
+
+  .addressText > span {
+    color: var(--muted-foreground);
+    font-size: 0.6875rem;
+  }
+
+  .addressChevron {
+    color: var(--muted-foreground);
+  }
+
+  .addressDetails[open] .addressChevron {
+    rotate: 180deg;
+  }
+
+  .primaryAction {
+    width: 100%;
+    min-height: 2.875rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+
+  .primaryAction:disabled {
+    background: var(--booking-disabled);
+    color: var(--muted-foreground);
+    opacity: 1;
+  }
+
+  .tripSheet {
+    flex: 1 1 auto;
+    padding-bottom: 0.8125rem;
+  }
+
+  .stage:has(.mapViewport) .tripSheet {
+    max-height: 54%;
+    flex: 0 1 auto;
+  }
+
+  .footer {
+    position: relative;
+    z-index: 1;
+    padding-bottom: max(0.875rem, env(safe-area-inset-bottom));
+    background: var(--booking-sheet);
+  }
+
+  .footer :global([data-slot="dialog-footer"]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,35 @@
+.mapLabel {
+  display: block;
+  width: max-content;
+  max-width: 11rem;
+  padding: 0.3rem 0.55rem;
+  overflow: hidden;
+  border: 1px solid #dfe4da;
+  border-radius: 0.5rem;
+  background: #fffefa;
+  box-shadow: 0 2px 6px #183b331a;
+  color: #183b33;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.centerPinLabel {
+  position: absolute;
+  bottom: calc(100% + 0.5rem);
+  left: 50%;
+  translate: -50% 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .centerPinLabel {
+    animation: appear 160ms ease-out;
+  }
+}
+
+@keyframes appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
