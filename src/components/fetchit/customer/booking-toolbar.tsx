@@ -3,6 +3,7 @@
 import { History, List, Plus, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import styles from "./mobile-booking.module.css";
 
 export function BookingToolbar({ isRide, tab, onTab, onService, onBook, showBook, status, paused, refreshing, refreshDisabled, onRefresh }: {
   isRide: boolean;
@@ -26,7 +27,7 @@ export function BookingToolbar({ isRide, tab, onTab, onService, onBook, showBook
     </div>
     <div className="flex min-w-0 items-center gap-2">
       <Tabs value={tab} onValueChange={value => onTab(value as "active" | "history")} className="min-w-0 flex-1">
-        <TabsList aria-label="Booking status" className="grid h-auto w-full grid-cols-2">
+        <TabsList aria-label="Booking status" data-booking-tab={tab} className={`grid h-auto w-full grid-cols-2 ${styles.statusTabs}`}>
           <TabsTrigger value="active" className="min-h-12 min-w-0 gap-1.5"><List className="h-4 w-4" />Active</TabsTrigger>
           <TabsTrigger value="history" className="min-h-12 min-w-0 gap-1.5"><History className="h-4 w-4" />History</TabsTrigger>
         </TabsList>

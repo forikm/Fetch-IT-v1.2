@@ -1,4 +1,39 @@
 @media (width < 40rem) {
+  .statusTabs {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .statusTabs::before {
+    position: absolute;
+    inset-block: 3px;
+    inset-inline-start: 3px;
+    width: calc(50% - 3px);
+    border: 1px solid transparent;
+    border-radius: 0.375rem;
+    background: var(--background);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+    pointer-events: none;
+    translate: 0 0;
+    content: "";
+  }
+
+  :global(.dark) .statusTabs::before {
+    border-color: var(--input);
+    background: color-mix(in srgb, var(--input) 30%, transparent);
+  }
+
+  .statusTabs[data-booking-tab="history"]::before {
+    translate: 100% 0;
+  }
+
+  .statusTabs > :global(button[data-state]) {
+    z-index: 0;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+  }
+
   .dialog {
     --background: #f8f7f2;
     --foreground: #183b33;
@@ -296,6 +331,10 @@
 }
 
 @media (width < 40rem) and (prefers-reduced-motion: no-preference) {
+  .statusTabs::before {
+    transition: translate 240ms cubic-bezier(0.22, 0.8, 0.25, 1);
+  }
+
   .dialog[data-state="open"] {
     animation: openBooking 320ms cubic-bezier(0.22, 0.8, 0.25, 1);
   }
@@ -305,7 +344,7 @@
   }
 
   .results {
-    animation: showBookingResults 180ms ease-out;
+    animation: showBookingResults 230ms cubic-bezier(0.22, 0.8, 0.25, 1);
   }
 }
 
@@ -320,6 +359,6 @@
 }
 
 @keyframes showBookingResults {
-  from { opacity: 0; transform: translateY(5px); }
+  from { opacity: 0.72; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }

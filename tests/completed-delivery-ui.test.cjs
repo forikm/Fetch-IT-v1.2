@@ -27,6 +27,7 @@ function hooks() {
 
 function load(h, overrides = {}) {
   const exports = {}, store = { user: { id: "customer-1" }, bookingsTab: "history", offlineAccess: false, newBookingRequested: false };
+  store.setBookingsTab = tab => { store.bookingsTab = tab; };
   const useAppStore = selector => selector(store); useAppStore.getState = () => store;
   const mocks = {
     react: h.react,
@@ -81,6 +82,46 @@ test("history can show its saved list before the refresh starts", () => {
   assert.deepEqual(reads, [{ userId: "customer-1", path: "/api/bookings?filter=history&type=DELIVERY" }]);
   assert(tree.some(node => node.type === "BookingHistoryRow" && node.props.booking === booking));
   assert(!tree.some(node => node.props?.["aria-busy"] === true));
+});
+
+test("switching tabs shows only the destination cache and warns only when the refresh falls back to it", async () => {
+  const h = hooks();
+  const savedAt = Date.now() - 60000;
+  const snapshot = path => ({
+    data: { bookings: path.includes("filter=history") ? [booking] : [], nextCursor: null },
+    savedAt,
+  });
+  const requests = [];
+  const app = load(h, {
+    "@/lib/offline-data": { readSnapshot: (_user, path) => snapshot(path) },
+    "@/lib/offline-bookings": { readCustomerBooking: (_user, path) => new Promise(resolve => requests.push({ path, resolve })) },
+  });
+  const render = () => { h.reset(); const tree = nodes(app.CustomerDashboard({})); h.effects(); return tree; };
+  const toolbar = tree => tree.find(node => node.type === "BookingToolbar");
+  let tree = render();
+  assert(!text(tree).includes("Saved · updated"));
+  await flush();
+  toolbar(tree).props.onTab("active");
+  tree = render();
+  assert.equal(toolbar(tree).props.tab, "active");
+  assert.equal(toolbar(tree).props.showBook, true);
+  assert(!tree.some(node => node.type === "BookingHistoryRow" || node.type === "CustomerBookingCard"));
+  assert(!text(tree).includes("Saved · updated"));
+  await flush();
+  toolbar(tree).props.onTab("history");
+  tree = render();
+  assert(tree.some(node => node.type === "BookingHistoryRow" && node.props.booking === booking));
+  assert(!text(tree).includes("Saved · updated"));
+  await flush();
+  requests[1].resolve({ ...snapshot(requests[1].path), cached: false });
+  await flush();
+  assert(render().some(node => node.type === "BookingHistoryRow"));
+  requests[2].resolve({ ...snapshot(requests[2].path), cached: true });
+  await flush();
+  assert.match(text(render()), /Saved · updated/);
+  requests[0].resolve({ ...snapshot(requests[0].path), cached: false });
+  await flush();
+  assert.match(text(render()), /Saved · updated/);
 });
 
 test("completed history loads full proof details before opening the proof view", async () => {

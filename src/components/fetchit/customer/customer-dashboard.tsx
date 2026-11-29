@@ -155,6 +155,14 @@ export interface Booking {
   }[];
 }
 
+type BookingList = { bookings: Booking[]; nextCursor: string | null };
+type BookingsTab = "active" | "history";
+
+function readBookingList(userId: string, query: string) {
+  const saved = readSnapshot<BookingList>(userId, "/api/bookings?" + query);
+  return saved && Array.isArray(saved.data.bookings) ? saved : null;
+}
+
 export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: BookingType }) {
   const online = useOnlineStatus();
   const offlineAccess = useAppStore(state => state.offlineAccess);
@@ -170,11 +178,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
 
   const tab = useAppStore(s => s.bookingsTab);
   const setTab = useAppStore(s => s.setBookingsTab);
-  const [initialSnapshot] = useState(() => {
-    const path = `/api/bookings?filter=${tab}&type=${bookingType}`;
-    const saved = readSnapshot<{ bookings: Booking[]; nextCursor: string | null }>(user?.id ?? "", path);
-    return saved && Array.isArray(saved.data.bookings) ? saved : null;
-  });
+  const [initialSnapshot] = useState(() => readBookingList(user?.id ?? "", `filter=${tab}&type=${bookingType}`));
   const [bookings, setBookings] = useState<Booking[]>(() => initialSnapshot?.data.bookings ?? []);
   const [summaryBooking, setSummaryBooking] = useState<Booking | null>(null);
   const [summaryError, setSummaryError] = useState<string | null>(null);
@@ -218,7 +222,6 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
   const [nextCursor, setNextCursor] = useState<string | null>(() => initialSnapshot?.data.nextCursor ?? null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
-  const listRef = useRef<HTMLDivElement>(null);
   const [savedAt, setSavedAt] = useState<number | null>(() => initialSnapshot?.savedAt ?? null);
   const [loading, setLoading] = useState(!initialSnapshot);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -227,7 +230,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
   const newBookingRequested = useAppStore(s => s.newBookingRequested);
   useEffect(() => { if (!newBookingRequested) return; let cancelled = false; queueMicrotask(() => { if (cancelled) return; setShowNew(true); useAppStore.getState().clearNewBookingRequest(); }); return () => { cancelled = true; }; }, [newBookingRequested]);
   const loadedQuery = useRef<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
+  const [refreshing, setRefreshing] = useState(!!initialSnapshot && online && !offlineAccess);
   const [repeatBooking, setRepeatBooking] = useState<Booking | null>(null);
   useCustomerOverlayHistory(showNew || !!trackingBooking || !!summaryBooking || !!summaryError, () => { setShowNew(false); setTrackingBooking(null); setSummaryBooking(null); setSummaryError(null); });
   const handleTrackingUpdate = useCallback((updated: Partial<Booking>) => {
@@ -244,9 +247,9 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
     setSavedAt(null);
   }
 
-  function queryString(cursor?: string) {
-    const query = new URLSearchParams({ filter: tab, type: bookingType });
-    if (tab === "history") {
+  function queryString(cursor?: string, status: BookingsTab = tab) {
+    const query = new URLSearchParams({ filter: status, type: bookingType });
+    if (status === "history") {
       if (filters.query.trim()) query.set("q", filters.query.trim());
       if (filters.status) query.set("status", filters.status);
       if (filters.from) query.set("from", new Date(filters.from + "T00:00:00").toISOString());
@@ -255,41 +258,58 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
     if (cursor) query.set("cursor", cursor);
     return query.toString();
   }
+
+  function showBookingList(saved: ReturnType<typeof readBookingList>) {
+    setBookings(saved?.data.bookings ?? []);
+    setNextCursor(saved?.data.nextCursor ?? null);
+    setSavedAt(saved?.savedAt ?? null);
+  }
+
+  function switchBookingsTab(next: BookingsTab) {
+    if (next === tab) return;
+    // Switch the controls and the destination's rows in the same render.
+    const saved = readBookingList(user?.id ?? "", queryString(undefined, next));
+    loadSequence.current++;
+    if (!saved) loadedQuery.current = null;
+    proofRequest.current?.abort();
+    setOpeningBookingId(null);
+    setProofError(null);
+    showBookingList(saved);
+    setLoading(!saved);
+    setRefreshing(!!saved && online && !offlineAccess);
+    setLoadingMore(false);
+    setLoadError(null);
+    setMoreError(null);
+    setTab(next);
+  }
+
   async function loadMore() {
     if (!nextCursor || loadingMore) return;
     setLoadingMore(true); setMoreError(null);
     const sequence = loadSequence.current;
     try {
-      const result = await readCustomerBooking<{ bookings: Booking[]; nextCursor: string | null }>(user?.id ?? "", "/api/bookings?" + queryString(nextCursor));
+      const result = await readCustomerBooking<BookingList>(user?.id ?? "", "/api/bookings?" + queryString(nextCursor));
       const data = result.data;
       if (sequence !== loadSequence.current) return;
       if (result.cached) setSavedAt(previous => Math.min(previous ?? result.savedAt, result.savedAt));
       setBookings((previous) => [...previous, ...data.bookings.filter((booking) => !previous.some((item) => item.id === booking.id))]);
       setNextCursor(data.nextCursor);
     } catch { if (sequence === loadSequence.current) setMoreError("Couldn’t load older bookings. Try again."); }
-    finally { setLoadingMore(false); }
+    finally { if (sequence === loadSequence.current) setLoadingMore(false); }
   }
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
     const query = queryString();
     const path = "/api/bookings?" + query;
     const initial = loadedQuery.current !== query;
-    const saved = readSnapshot<{ bookings: Booking[]; nextCursor: string | null }>(user?.id ?? "", path);
-    const hasSaved = saved && Array.isArray(saved.data.bookings);
-    setLoading(initial && !hasSaved);
-    setRefreshing(!initial || !!hasSaved);
-    if (hasSaved) {
-      setBookings(saved.data.bookings);
-      setNextCursor(saved.data.nextCursor ?? null);
-      setSavedAt(saved.savedAt);
-    } else if (initial) {
-      setBookings([]);
-      setNextCursor(null);
-      setSavedAt(null);
-    }
+    const saved = initial ? readBookingList(user?.id ?? "", query) : null;
+    if (initial) showBookingList(saved);
+    setLoading(initial && !saved);
+    setRefreshing(!initial || !!saved);
+    setLoadingMore(false);
     setLoadError(null);
     try {
-      const result = await readCustomerBooking<{ bookings: Booking[]; nextCursor: string | null }>(user?.id ?? "", path);
+      const result = await readCustomerBooking<BookingList>(user?.id ?? "", path);
       const data = result.data;
       if (sequence === loadSequence.current) setSavedAt(result.cached ? result.savedAt : null);
       if (!Array.isArray(data.bookings)) throw new Error("Couldn’t load bookings. Try again.");
@@ -345,24 +365,25 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
       return previous && latest ? mergeBookingUpdate(previous, { status: latest.status, etaMinutes: latest.etaMinutes, riderId: latest.riderId, rider: latest.rider, customerPickupConfirmedAt: latest.customerPickupConfirmedAt, customerDropoffConfirmedAt: latest.customerDropoffConfirmedAt, updatedAt: latest.updatedAt }) : previous;
     });
   });
+  const showSavedNotice = savedAt !== null && (!refreshing || !online || offlineAccess);
   return (
     <CustomerAppShell selected="bookings" title="Bookings">
     <div data-booking-service={isRide ? "ride" : "delivery"} className="min-w-0 space-y-5">
       <BookingToolbar
-        isRide={isRide} tab={tab} onTab={setTab}
+        isRide={isRide} tab={tab} onTab={switchBookingsTab}
         onService={service => useAppStore.getState().chooseMode(service)}
-        showBook={loading || !!loadError || bookings.length > 0 || (tab === "history" && Object.values(filters).some(value => value.trim()))}
+        showBook
         onBook={() => { setRepeatBooking(null); setShowNew(true); }}
-        status={!online || offline || savedAt ? (!online ? "You’re offline. Saved statuses may be out of date." : "Reconnecting…") : lastChecked ? "Updated " + lastChecked.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "Checking booking updates…"}
-        paused={!online || offline || !!savedAt}
+        status={!online || offlineAccess || offline || showSavedNotice ? (!online ? "You’re offline. Saved statuses may be out of date." : "Reconnecting…") : lastChecked ? "Updated " + lastChecked.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "Checking booking updates…"}
+        paused={!online || offlineAccess || offline || showSavedNotice}
         refreshing={refreshing} refreshDisabled={loading || refreshing || !online}
         onRefresh={() => void load()}
       />
-      {savedAt && <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">Saved · updated {new Date(savedAt).toLocaleString()}. Statuses and locations may have changed.</p>}
-        {tab === "history" && (bookings.length > 0 || Object.values(filters).some(value => value.trim())) && <HistoryFilters bookingType={bookingType} value={filters} onChange={setFilters} />}
+      <div key={tab} aria-busy={loading} className={cn("min-w-0 space-y-5", bookingStyles.results)}>
+        {showSavedNotice && <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">Saved · updated {new Date(savedAt).toLocaleString()}. Statuses and locations may have changed.</p>}
+        {tab === "history" && <HistoryFilters bookingType={bookingType} value={filters} onChange={setFilters} />}
         {tab === "history" && openingBookingId && <p role="status" className="text-sm text-muted-foreground">Loading delivery proof…</p>}
         {tab === "history" && proofError && <RequestError message={proofError.message} onRetry={() => void openDeliveryProof(proofError.booking)} />}
-      <div key={`${tab}:${loading ? "loading" : "results"}`} aria-busy={loading} className={cn("min-w-0 space-y-5", !loading && bookingStyles.results)}>
         {loadError && bookings.length > 0 && !loading && <RequestError message={loadError} onRetry={() => void load()} />}
         {loading ? (
           <div role="status" className="flex flex-col items-center gap-3 py-16 text-sm text-muted-foreground">
@@ -372,7 +393,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
         ) : loadError && bookings.length === 0 ? (
           <RequestError message={loadError} onRetry={() => void load()} />
         ) : bookings.length === 0 ? (
-          <BookingEmptyState history={tab === "history"} filtered={tab === "history" && Object.values(filters).some(value => value.trim())} service={isRide ? "rides" : "deliveries"} offline={!online || offlineAccess || !!savedAt} onClear={() => setFilters(emptyHistoryFilter)} onBook={() => { setRepeatBooking(null); setShowNew(true); }}/>
+          <BookingEmptyState history={tab === "history"} filtered={tab === "history" && Object.values(filters).some(value => value.trim())} service={isRide ? "rides" : "deliveries"} offline={!online || offlineAccess || !!savedAt} onClear={() => setFilters(emptyHistoryFilter)} />
         ) : (
           <div className={tab === "history" ? "min-w-0 space-y-2" : "grid min-w-0 grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4"}>
             {bookings.map((b) => (
