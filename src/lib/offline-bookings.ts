@@ -1,9 +1,11 @@
 import { customerResponse } from "./customer-request";
 import { clearOfflineAccount, readSnapshot, saveSnapshot, type Snapshot } from "./offline-data";
 
-/** Only booking lists/details are saved. API errors never become successful cached writes. */
+/** Save booking views and the rewards wallet. API errors never become successful cached writes. */
 export async function readCustomerBooking<T>(userId: string, path: string, signal?: AbortSignal): Promise<Snapshot<T> & { cached: boolean }> {
-  if (!/^\/api\/bookings(?:\?|\/[^/?]+$|$)/.test(path) || path.startsWith("/api/bookings/status")) throw new Error("This request is not available offline.");
+  const isWallet = /^\/api\/bookings\/rewards\?v=\d+$/.test(path);
+  const isBookingView = /^\/api\/bookings(?:\?|\/[^/?]+$|$)/.test(path) && !path.startsWith("/api/bookings/status");
+  if (!isWallet && !isBookingView) throw new Error("This request is not available offline.");
   let response: Response;
   try {
     if (typeof navigator !== "undefined" && !navigator.onLine) throw new Error("Offline");

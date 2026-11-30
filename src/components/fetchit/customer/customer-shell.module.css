@@ -1,0 +1,38 @@
+@media (width < 40rem) {
+  @supports (scrollbar-gutter: stable) {
+    :global(html):has(.shell) {
+      scrollbar-gutter: stable;
+    }
+
+    /* The gutter already reserves the space that dialog scroll lock compensates for. */
+    :global(body[data-scroll-locked]):has(.shell) {
+      margin-right: 0 !important;
+    }
+  }
+}
+
+@media (width < 40rem) and (prefers-reduced-motion: no-preference) {
+  .page[data-slide="forward"] > main {
+    --tab-offset: 4rem;
+  }
+
+  .page[data-slide="back"] > main {
+    --tab-offset: -4rem;
+  }
+
+  .page[data-slide] > main {
+    animation: enter-tab 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@keyframes enter-tab {
+  from {
+    translate: var(--tab-offset) 0;
+    opacity: 0.55;
+  }
+
+  to {
+    translate: 0 0;
+    opacity: 1;
+  }
+}

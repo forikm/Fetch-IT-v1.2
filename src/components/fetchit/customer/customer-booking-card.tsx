@@ -3,7 +3,10 @@ import { BookingWaitStatus } from "./booking-wait-status";
 import { isAwaitingAcceptance } from "@/lib/booking-wait";
 import { RiderProfile } from "../shared/rider-profile";
 
-import { Bike, Calculator, Car, CircleDot, Clock, MapPin, Navigation, Phone, ShieldCheck, Truck } from "lucide-react";
+import { Calculator, Clock, MapPin, Navigation, Phone, ShieldCheck, Truck } from "lucide-react";
+import { CarIcon } from "../shared/car-icon";
+import { MotorcycleIcon } from "../shared/motorcycle-icon";
+import { TricycleIcon } from "../shared/tricycle-icon";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { VEHICLES, type VehicleClass } from "@/lib/constants";
@@ -87,9 +90,9 @@ function Stat({ label, value, icon }: { label: string; value: string; icon?: Rea
 
 function getVehicleIcon(vehicle: VehicleClass) {
   switch (vehicle) {
-    case "MOTORCYCLE": return <Bike className="h-5 w-5" />;
-    case "TRICYCLE": return <CircleDot className="h-5 w-5" />;
-    case "SEDAN": return <Car className="h-5 w-5" />;
+    case "MOTORCYCLE": return <MotorcycleIcon className="h-5 w-5" />;
+    case "TRICYCLE": return <TricycleIcon className="h-5 w-5" />;
+    case "SEDAN": return <CarIcon className="h-5 w-5" />;
     default: return <Truck className="h-5 w-5" />;
   }
 }

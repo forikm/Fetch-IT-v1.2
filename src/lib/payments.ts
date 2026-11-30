@@ -1,7 +1,7 @@
 import { bookingTransaction } from "./booking-transaction";
 import { scheduleReceiptDelivery } from "./receipt-email";
-import type { PrismaClient, PaymentStatus } from "@prisma/client";
-import { amountInCents, canCorrectCustomerCash, cashConfirmationAvailable, confirmationsMatch, customerPaymentVisible, deliveryCashCompletionError, isDemoPayment } from "./payment-policy";
+import type { Booking, Prisma, PrismaClient, PaymentStatus } from "@prisma/client";
+import { amountInCents, canCorrectCustomerCash, cashConfirmationAvailable, cashDueForBooking, confirmationsMatch, customerPaymentVisible, deliveryCashCompletionError, isDemoPayment, rewardCoversFare } from "./payment-policy";
 
 export class PaymentError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -33,6 +33,17 @@ export async function deliveryPaymentError(db: Pick<PrismaClient, "paymentEvent"
   return deliveryCashCompletionError(booking);
 }
 
+export async function settleCoveredReward(tx: Prisma.TransactionClient, booking: Pick<Booking, "id" | "refCode" | "type" | "status" | "paymentMethod" | "paymentStatus" | "rewardStamps" | "rewardDiscount" | "totalFare">, actor: Actor, now: Date) {
+  if (booking.type !== "RIDE" || booking.status !== "DELIVERED" || booking.paymentMethod !== "CASH" || booking.paymentStatus === "PAID" || booking.paymentStatus === "REFUNDED" || !rewardCoversFare(booking)) return;
+  const reference = `REWARD-${booking.refCode}`;
+  await tx.booking.update({ where: { id: booking.id }, data: { paymentStatus: "PAID", paidAt: now, paymentReference: reference, receiptEmailQueuedAt: now, receiptEmailNextAttemptAt: now } });
+  await tx.paymentEvent.create({ data: {
+    bookingId: booking.id, actorId: actor.uid, actorName: actor.name, actorRole: actor.role,
+    action: "REWARD_COVERED", amount: booking.rewardDiscount, fromStatus: booking.paymentStatus, toStatus: "PAID", reference,
+    reason: "Fetch-It reward covered the customer fare on completion. No cash collected.",
+  } });
+}
+
 // Lock the booking so concurrent confirmations cannot lose each other or race
 // a cancellation/reassignment. Store every change as an immutable event.
 export async function confirmCashPayment(db: PrismaClient, id: string, actor: Actor, amount?: unknown) {
@@ -42,12 +53,13 @@ export async function confirmCashPayment(db: PrismaClient, id: string, actor: Ac
     if (!booking) throw new PaymentError("Booking not found.", 404);
     if (actor.role === "CUSTOMER" ? booking.customerId !== actor.uid : actor.role !== "RIDER" || booking.riderId !== actor.uid) throw new PaymentError("You are not a participant in this booking.", 403);
     if (booking.paymentMethod !== "CASH" || !booking.riderId) throw new PaymentError("This booking does not accept cash confirmation.", 409);
+    if (rewardCoversFare(booking)) throw new PaymentError("Fetch-It rewards cover this fare. No cash is due.", 409);
     const arrival = booking.type === "DELIVERY" && booking.status === "IN_TRANSIT" ? await dropoffReachedAt(tx, id) : null;
     const withArrival = (value: typeof booking) => ({ ...value, dropoffReachedAt: arrival });
     if (!cashConfirmationAvailable(booking.type, booking.status, arrival)) throw new PaymentError(booking.type === "DELIVERY" ? "Cash confirmation becomes available after the rider confirms arrival at drop-off." : "Cash can be confirmed after a rider accepts this booking.", 409);
     const customer = actor.role === "CUSTOMER";
     if (customer && !customerPaymentVisible(booking.type, booking.status, booking.customerDropoffConfirmedAt)) throw new PaymentError("Confirm drop-off first.", 409);
-    const fare = booking.totalFare.toString();
+    const fare = cashDueForBooking(booking.totalFare, booking.rewardDiscount);
     const fareCents = amountInCents(fare);
     const previous = customer ? booking.customerPaidAmount : booking.riderReceivedAmount;
     const cents = customer && amount === undefined ? fareCents : amountInCents(amount);
@@ -57,9 +69,9 @@ export async function confirmCashPayment(db: PrismaClient, id: string, actor: Ac
       throw new PaymentError("This payment record is final. Contact support for a correction.", 409);
     }
     if (booking.paymentStatus === "PAID" && cents !== fareCents) throw new PaymentError("This payment record is final. Confirm the recorded fare or contact support.", 409);
-    if (customer && cents !== fareCents) throw new PaymentError("Confirm the booked fare.", 409);
+    if ((customer || booking.rewardStamps === 5) && cents !== fareCents) throw new PaymentError("Confirm the cash due for this booking.", 409);
     const correcting = customer && amount === undefined && canCorrectCustomerCash({
-      ...booking, totalFare: fare, customerPaidAmount: booking.customerPaidAmount?.toString(), riderReceivedAmount: booking.riderReceivedAmount?.toString(),
+      ...booking, customerPaidAmount: booking.customerPaidAmount?.toString(), riderReceivedAmount: booking.riderReceivedAmount?.toString(),
     });
     if (previous !== null) {
       if (amountInCents(previous.toString()) === cents) return withArrival(booking);
@@ -67,7 +79,7 @@ export async function confirmCashPayment(db: PrismaClient, id: string, actor: Ac
     }
     const customerAmount = customer ? fare : booking.customerPaidAmount?.toString();
     const riderAmount = customer ? booking.riderReceivedAmount?.toString() : String(amount);
-    const matched = confirmationsMatch(customerAmount, riderAmount, booking.totalFare.toString());
+    const matched = confirmationsMatch(customerAmount, riderAmount, fare);
     const now = new Date();
     const status = matched || booking.paymentStatus === "PAID" ? "PAID" : "PENDING";
     const reference = matched ? `CASH-${booking.refCode}` : booking.paymentReference;

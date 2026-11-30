@@ -26,7 +26,7 @@ import { confirmedRoadQuote } from "@/lib/road-quote";
 import { RoutingError } from "@/lib/road-routing";
 import { omitTicket } from "@/lib/ticket";
 import { bookingAttemptId, findBookingAttempt, createBookingWithRetry } from "@/lib/booking-create";
-import { PAYMENT_METHOD_LABEL, isDemoPayment, type PaymentMethod } from "@/lib/payment-policy";
+import { amountInCents, PAYMENT_METHOD_LABEL, isDemoPayment, type PaymentMethod } from "@/lib/payment-policy";
 import { prepareOnlineCheckout } from "@/lib/online-checkout";
 import { parsePickupSchedule } from "@/lib/pickup-schedule";
 import { platformSettings } from "@/lib/platform-settings";
@@ -114,6 +114,13 @@ async function handlePOST(req: NextRequest) {
     ]);
     const paymentData = { paymentMethod: paymentMethod as PaymentMethod, ...(isDemoPayment(paymentMethod) ? { demoCommissionBps: Math.round(settings.commissionPercent*100) } : {}) };
     if (previous) { schedulePushDelivery(previous.id); return NextResponse.json({ booking: omitTicket(bookingView(previous)) }); }
+    const requestedReward = body.reward;
+    if (requestedReward != null && (paymentMethod !== "CASH" ||
+      typeof requestedReward.voucherId !== "string" || !/^reward_[a-f0-9]{64}$/.test(requestedReward.voucherId) ||
+      typeof requestedReward.due !== "number" || (requestedReward.due !== 0 && amountInCents(requestedReward.due) === null))) {
+      throw new CustomerError("Choose a voucher from your Rewards Store to use with cash payment.", 400);
+    }
+    const reward = requestedReward ? { voucherId: requestedReward.voucherId, due: requestedReward.due, actorName: session.name } : undefined;
     async function submit(type: "RIDE" | "DELIVERY", data: Omit<Prisma.BookingUncheckedCreateInput, "refCode" | "ticketId">) {
       if (isDemoPayment(paymentMethod)) {
         const checkout = await timeBooking("db.checkout_prepare", () => prepareOnlineCheckout(db, data, body));
@@ -124,7 +131,7 @@ async function handlePOST(req: NextRequest) {
         }
         return NextResponse.json(checkout);
       }
-      const booking = await createBookingWithRetry(db, type, data, body, settings);
+      const booking = await createBookingWithRetry(db, type, data, body, settings, reward);
       schedulePushDelivery(booking.id);
       return NextResponse.json({ booking: omitTicket(bookingView(booking)) });
     }

@@ -14,11 +14,11 @@ import { CustomerAppShell } from "../shared/customer-app-shell";
 import { StatusBadge } from "../shared/status-badge";
 import { RequestError } from "../shared/request-error";
 import type { Booking } from "./customer-dashboard";
+import { CustomerHome } from "./customer-home";
 
 export function ModeSelect() {
   const user = useAppStore(s => s.user);
   const userId = user?.id ?? "";
-  const startBooking = useAppStore(s => s.startBooking);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [error, setError] = useState("");
@@ -54,7 +54,7 @@ export function ModeSelect() {
   useEffect(() => { let cancelled = false; queueMicrotask(() => { if (!cancelled) void load(); }); const reconnect = () => { void load(); }; window.addEventListener("online", reconnect); return () => { cancelled = true; request.current++; window.removeEventListener("online", reconnect); }; }, [load]);
   const { offline } = useBookingUpdates<Booking>(userId, "ALL", updates => { request.current++; observeRatings(updates); setBookings(updates.filter(booking => !["DELIVERED", "CANCELLED"].includes(booking.status))); setSavedAt(null); setLoading(false); setError(""); });
   const activeBookings = <section aria-labelledby="active-heading" className="space-y-3">
-      <h2 id="active-heading" className="text-lg font-semibold">Active bookings</h2>
+      <h2 id="active-heading" className="text-lg font-semibold">Track a booking</h2>
       {(savedAt || offline || !online) && <p role="status" className="text-sm text-muted-foreground">{savedAt ? "Saved · updated " + new Date(savedAt).toLocaleString() : "Updates paused"} · {online && !offline ? "Checking for updates…" : "Reconnect for current status."}</p>}
       {loading ? <div role="status" className="animate-pulse rounded-2xl border bg-muted p-5 motion-reduce:animate-none">Loading your bookings…</div> : error ? <RequestError message={error} onRetry={() => void load()} /> : bookings.length ? bookings.slice(0, 3).map(booking => <button key={booking.id} type="button" aria-label={`Open booking ${booking.refCode}`} onClick={() => useAppStore.getState().openBookingSummary(booking.id, booking.type === "RIDE" ? "ride" : "delivery", "tracking")} className="flex w-full min-w-0 items-center gap-3 rounded-2xl border bg-card p-4 text-left focus-visible:outline-2 focus-visible:outline-ring">
         {booking.type === "RIDE" ? <Car className="h-6 w-6 shrink-0 text-primary" /> : <Package className="h-6 w-6 shrink-0 text-primary" />}
@@ -63,15 +63,8 @@ export function ModeSelect() {
     </section>;
   return <CustomerAppShell selected="home" title="Home">
     <div className="space-y-6 pb-16">
-    {bookings.length > 0 && activeBookings}
-    <section aria-labelledby="services-heading" className="space-y-3">
-      <h2 id="services-heading" className="text-xl font-semibold tracking-tight">{bookings.length ? "New booking" : `Where to next, ${user?.name?.split(" ")[0] ?? "there"}?`}</h2>
-      <div className="grid grid-cols-2 gap-3">
-        <button type="button" aria-label="Book a ride" onClick={() => startBooking("ride")} className="flex min-h-32 min-w-0 flex-col items-start gap-2 rounded-2xl border border-emerald-900/10 bg-[#e0ebe3] p-4 text-left text-[#163c34] transition active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-ring dark:border-emerald-200/20 dark:bg-[#1c3d2d] dark:text-[#e6f1e9]"><Car className="h-6 w-6" /><span className="text-lg font-semibold">Ride</span><span className="flex w-full items-center justify-between gap-1 text-sm">Book a ride<ArrowRight className="h-4 w-4 shrink-0" /></span></button>
-        <button type="button" aria-label="Book a delivery" onClick={() => startBooking("delivery")} className="flex min-h-32 min-w-0 flex-col items-start gap-2 rounded-2xl border border-orange-900/10 bg-[#f5e8d9] p-4 text-left text-[#7b341c] transition active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-ring dark:border-orange-200/20 dark:bg-[#38271f] dark:text-[#ffcfad]"><Package className="h-6 w-6" /><span className="text-lg font-semibold">Delivery</span><span className="flex w-full items-center justify-between gap-1 text-sm">Send a package<ArrowRight className="h-4 w-4 shrink-0" /></span></button>
-      </div>
-    </section>
-    {bookings.length === 0 && activeBookings}
+      <CustomerHome />
+      {(bookings.length > 0 || error) && activeBookings}
     </div>
     <Button
       asChild

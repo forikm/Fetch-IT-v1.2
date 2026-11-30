@@ -1,0 +1,94 @@
+.sheet {
+  @media (width < 40rem) {
+    &[data-state="open"] {
+      animation: sheet-rise 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    &[data-state="closed"] {
+      animation: sheet-lower 220ms cubic-bezier(0.4, 0, 1, 1) both;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &[data-state] {
+      animation: none;
+    }
+  }
+}
+
+@keyframes sheet-rise {
+  from { translate: 0 100%; }
+  to { translate: 0 0; }
+}
+
+@keyframes sheet-lower {
+  from { translate: 0 0; }
+  to { translate: 0 100%; }
+}
+
+.balance {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #183b33;
+  color: #fffdf6;
+}
+
+.balance::before,
+.balance::after {
+  position: absolute;
+  z-index: -1;
+  inset-block-start: -2.5rem;
+  inset-inline-end: -3.75rem;
+  width: 14rem;
+  height: 10.5rem;
+  border: 1px dashed #91b3a3;
+  border-radius: 45%;
+  opacity: 0.5;
+  transform: rotate(-32deg);
+  content: "";
+}
+
+.balance::after {
+  inset-block-start: -4rem;
+  inset-inline-end: -5rem;
+  border-style: solid;
+  opacity: 0.22;
+}
+
+.ticket {
+  --ticket-accent: #b65429;
+  position: relative;
+  background: #f7e4d5;
+  color: #492817;
+}
+
+:global(.dark) .ticket {
+  --ticket-accent: #ffb188;
+  background: #3b271d;
+  color: #ffe1d0;
+}
+
+.ticketStub {
+  position: relative;
+  border-block-start: 1px dashed color-mix(in srgb, var(--ticket-accent) 45%, transparent);
+}
+
+.ticketStub::before,
+.ticketStub::after {
+  position: absolute;
+  inset-block-start: -0.5rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: var(--background);
+  content: "";
+}
+
+.ticketStub::before {
+  inset-inline-start: -0.5rem;
+}
+
+.ticketStub::after {
+  inset-inline-end: -0.5rem;
+}

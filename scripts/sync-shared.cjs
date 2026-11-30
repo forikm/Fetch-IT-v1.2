@@ -15,6 +15,7 @@ commonFiles.push("src/lib/booking-receipt.ts", "src/lib/receipt-email.ts", "pris
 commonFiles.push("src/lib/staff-notifications.ts", "src/lib/service-health.ts", "src/lib/booking-telemetry.ts", "src/lib/booking-transaction.ts");
 commonFiles.push('src/lib/rider-cancellation-policy.ts', 'src/lib/rider-cancellation.ts', 'prisma/migrations/202611180001_rider_cancellation_pause/migration.sql');
 commonFiles.push('src/lib/rider-cash-fees.ts', 'prisma/migrations/202611300001_rider_fee_remittances/migration.sql');
+commonFiles.push('prisma/migrations/202611300003_customer_rewards/migration.sql');
 const riderFiles = ["src/lib/rider-reviews.ts", "src/components/fetchit/shared/rider-reviews.tsx", "src/lib/service-area.ts", "public/service-area-data.json", "src/lib/road-routing.ts", "src/lib/road-routing-service.ts", "src/lib/application-applicant-api.ts", "src/lib/application-upload.ts", "src/lib/delivery-challenge.ts", "src/lib/ticket.ts", "src/hooks/use-visible-poll.ts", "src/components/fetchit/shared/payment-card.tsx"];
 riderFiles.push('src/components/ui/password-input.tsx', 'src/lib/rider-profile.ts', 'src/components/fetchit/shared/rider-profile.tsx');
 commonFiles.push("src/lib/rider-application-policy.ts", "src/lib/rider-eligibility.ts");

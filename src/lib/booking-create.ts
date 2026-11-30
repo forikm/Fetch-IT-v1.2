@@ -10,6 +10,8 @@ import { parsePickupSchedule } from "./pickup-schedule";
 import type { PlatformSettings } from "./platform-policy";
 import { timeBooking } from "./booking-telemetry";
 import { requireCompletedBookingRatings } from "./booking-rating";
+import { priceBookingReward } from "./booking-rewards";
+import { cashDueForBooking } from "./payment-policy";
 
 export const bookingAttemptInclude = { dispatch: { select: dispatchSelect }, customer: { select: { id: true, name: true, phone: true } }, rider: { select: riderSelect } } as const;
 
@@ -25,6 +27,7 @@ type RequestDetails = {
   type?: unknown; pickup?: { label?: unknown; lat?: unknown; lng?: unknown };
   dropoff?: { label?: unknown; lat?: unknown; lng?: unknown }; vehicleClass?: unknown;
   cargoWeightKg?: unknown; passengers?: unknown; cargoNotes?: unknown; scheduledAt?: unknown; paymentMethod?: unknown;
+  reward?: { voucherId?: unknown; due?: unknown } | null;
 };
 
 export async function findBookingAttempt(db: PrismaClient, id: string | undefined, body: RequestDetails) {
@@ -36,6 +39,8 @@ export async function findBookingAttempt(db: PrismaClient, id: string | undefine
   try { scheduled = parsePickupSchedule(body.scheduledAt)?.getTime() ?? null; }
   catch { throw new CustomerError("Choose a valid pickup date and time (Philippine time).", 400); }
   if (booking.type !== type || booking.vehicleClass !== body.vehicleClass || booking.paymentMethod !== (body.paymentMethod ?? "CASH") ||
+      (booking.rewardVoucherId ?? null) !== (body.reward?.voucherId ?? null) ||
+      (booking.rewardVoucherId && cashDueForBooking(booking.totalFare, booking.rewardDiscount) !== body.reward?.due) ||
       booking.pickupLabel !== body.pickup?.label || booking.pickupLat !== body.pickup?.lat || booking.pickupLng !== body.pickup?.lng ||
       booking.dropoffLabel !== body.dropoff?.label || booking.dropoffLat !== body.dropoff?.lat || booking.dropoffLng !== body.dropoff?.lng ||
       booking.cargoWeightKg !== (type === "RIDE" ? 0 : Number(body.cargoWeightKg ?? 1)) ||
@@ -50,11 +55,13 @@ export async function findBookingAttempt(db: PrismaClient, id: string | undefine
 export async function createBookingWithRetry(
   db: PrismaClient, type: TicketType, data: Omit<Prisma.BookingUncheckedCreateInput, "refCode" | "ticketId">, body: RequestDetails,
   settings: Pick<PlatformSettings, "automatchingEnabled">,
+  reward?: { voucherId: string; due: number; actorName: string },
 ) {
   for (let attempt = 0; ; attempt++) {
     try {
       const booking = await timeBooking("db.transaction", () => db.$transaction(async tx => {
         await requireCompletedBookingRatings(tx, data.customerId);
+        const quote = reward && await priceBookingReward(tx, { ...data, type }, reward.voucherId, reward.due);
         const ticketId = await timeBooking("db.ticket_counter", () => generateTicketId(tx, type));
         // Do not load related users while holding the shared counter row lock.
         // Reuse the settings validated with the fare. A nested durable dispatch
@@ -63,6 +70,13 @@ export async function createBookingWithRetry(
         const scheduledAt = data.scheduledAt ? new Date(data.scheduledAt) : null;
         const booking = await timeBooking("db.booking_write", () => tx.booking.create({ data: { ...data, ticketId, refCode: generateRefCode(type === "RIDE" ? "RIDE" : "FIT"),
           dispatch: { create: { phase: settings.automatchingEnabled ? "SEARCHING" : "OPEN", nextAt: scheduledAt && scheduledAt > now ? scheduledAt : now } },
+          ...(quote && reward ? {
+            rewardVoucherId: reward.voucherId, rewardStamps: quote.points, rewardDiscount: quote.discount,
+            paymentEvents: { create: {
+              actorId: data.customerId, actorName: reward.actorName, actorRole: "CUSTOMER", action: "REWARD_APPLIED",
+              amount: quote.discount, fromStatus: "UNPAID", toStatus: "UNPAID", reason: `${quote.points}-point voucher applied to the booking fare.`,
+            } },
+          } : {}),
         } }));
         await timeBooking("db.notification_outbox", () => queueRiderPushTask(tx, booking.id, "NEW_REQUEST", booking.id));
         return booking;
