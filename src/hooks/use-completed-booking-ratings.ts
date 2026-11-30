@@ -9,6 +9,7 @@ export type RatingBooking = {
   type?: "RIDE" | "DELIVERY";
   status: string;
   riderId: string | null;
+  rider?: { name: string } | null;
 };
 
 export function useCompletedBookingRatings() {

@@ -12,15 +12,16 @@ import { SupportCenter } from "./support-center";
 import { CustomerPaymentCard } from "./customer-payment-card";
 import { customerPaymentVisible } from "@/lib/payment-policy";
 
-export function BookingActions({ booking, readOnly = false, completionReminder = false, onRated }: {
+export function BookingActions({ booking, readOnly = false, completionReminder = false, onDismissReminder }: {
   readOnly?: boolean;
   completionReminder?: boolean;
-  onRated?: () => void;
-  booking: { id: string; refCode: string; type?: "RIDE" | "DELIVERY"; status: string; riderId: string | null; customerDropoffConfirmedAt?: string | null };
+  onDismissReminder?: () => void;
+  booking: { id: string; refCode: string; type?: "RIDE" | "DELIVERY"; status: string; riderId: string | null; rider?: { name: string } | null; customerDropoffConfirmedAt?: string | null };
 }) {
   const online = useOnlineStatus();
   const offlineAccess = useAppStore(state => state.offlineAccess);
   const unavailable = readOnly || !online || offlineAccess;
+  const rateRider = "Rate " + (booking.rider?.name.trim() || (booking.type === "RIDE" ? "your driver" : "your rider"));
   const showPayment = customerPaymentVisible(booking.type, booking.status, booking.customerDropoffConfirmedAt);
   const [paymentStatus, setPaymentStatus] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"review" | "help" | null>(null);
@@ -30,7 +31,7 @@ export function BookingActions({ booking, readOnly = false, completionReminder =
   const markRated = useCallback(() => setRated(true), []);
   function closeDialog() {
     setDialog(null);
-    if (rated) onRated?.();
+    if (rated) onDismissReminder?.();
   }
   useCustomerOverlayHistory(!!dialog, closeDialog);
 
@@ -57,10 +58,11 @@ export function BookingActions({ booking, readOnly = false, completionReminder =
 
   return <>
     {completionReminder ? <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
-      <p className="text-sm font-medium">Rate booking {booking.refCode} before making a new booking.</p>
+      <p className="text-sm font-medium">How was your {booking.type === "RIDE" ? "ride" : "delivery"}?</p>
       <div className="flex flex-wrap gap-2">
         {booking.type === "DELIVERY" && <Button type="button" variant="outline" disabled={unavailable} onClick={() => useAppStore.getState().openBookingSummary(booking.id, "delivery")}>Review delivery</Button>}
-        <Button type="button" variant="outline" disabled={unavailable} onClick={() => setDialog("review")}>Rate booking</Button>
+        <Button type="button" variant="outline" disabled={unavailable} onClick={() => setDialog("review")}>{rateRider}</Button>
+        {onDismissReminder && <Button type="button" variant="ghost" onClick={onDismissReminder}>Dismiss</Button>}
       </div>
     </section> : <>
       {showPayment && <CustomerPaymentCard key={booking.id} bookingId={booking.id} type={booking.type} readOnly={unavailable} onPaymentStatus={setPaymentStatus} />}
@@ -68,7 +70,7 @@ export function BookingActions({ booking, readOnly = false, completionReminder =
         {showPayment && paymentStatus === "PAID" && <Button type="button" size="sm" variant="ghost" disabled={unavailable || downloading} onClick={() => void downloadReceipt()}>
           {downloading ? "Downloading receipt…" : receiptError ? "Retry receipt download" : "Download PDF receipt"}
         </Button>}
-        {booking.status === "DELIVERED" && booking.riderId && <Button type="button" size="sm" variant="ghost" disabled={unavailable} onClick={() => setDialog("review")}>Rate {booking.type === "RIDE" ? "driver" : "rider"}</Button>}
+        {booking.status === "DELIVERED" && booking.riderId && <Button type="button" size="sm" variant="ghost" disabled={unavailable} onClick={() => setDialog("review")}>{rateRider}</Button>}
         <Button type="button" size="sm" variant="ghost" disabled={unavailable} onClick={() => setDialog("help")}>Get help</Button>
       </div>
       {receiptError && <p role="alert" className="text-xs text-destructive">{receiptError}</p>}
@@ -76,7 +78,7 @@ export function BookingActions({ booking, readOnly = false, completionReminder =
     <Dialog open={!!dialog} onOpenChange={open => { if (!open) closeDialog(); }}>
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{dialog === "review" ? (booking.type === "RIDE" ? "Rate your driver" : "Rate your rider") : "Booking help"}</DialogTitle>
+          <DialogTitle>{dialog === "review" ? rateRider : "Booking help"}</DialogTitle>
           <DialogDescription>{booking.refCode} · {dialog === "review" ? "Tell us how your completed booking went." : "Send a request or continue a conversation with Fetch-It Support."}</DialogDescription>
         </DialogHeader>
         {dialog === "review" && <BookingRatingForm key={booking.id} bookingId={booking.id} unavailable={unavailable} onRated={markRated} />}

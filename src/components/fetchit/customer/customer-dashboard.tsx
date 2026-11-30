@@ -489,7 +489,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
         setSummaryBooking(null);
       }} onDetails={() => { setTrackingBooking(summaryBooking); setSummaryBooking(null); }} />}</DialogContent></Dialog>
       <Dialog open={!!summaryError} onOpenChange={(open) => !open && setSummaryError(null)}><DialogContent><DialogHeader><DialogTitle>Summary unavailable</DialogTitle><DialogDescription>{summaryError}</DialogDescription></DialogHeader></DialogContent></Dialog>
-      {ratingBooking && !trackingBooking && !summaryBooking && !showNew && !summaryError && <BookingActions key={"rating:" + ratingBooking.id} booking={ratingBooking} completionReminder onRated={dismissRating} readOnly={!online || offlineAccess || !!savedAt} />}
+      {ratingBooking && !trackingBooking && !summaryBooking && !showNew && !summaryError && <BookingActions key={"rating:" + ratingBooking.id} booking={ratingBooking} completionReminder onDismissReminder={dismissRating} readOnly={!online || offlineAccess || !!savedAt} />}
     </div>
     </CustomerAppShell>
   );

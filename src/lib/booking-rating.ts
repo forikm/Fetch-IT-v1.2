@@ -3,14 +3,21 @@ import { CustomerError } from "./customer-access";
 
 export function requiredBookingRating(db: Pick<Prisma.TransactionClient, "booking">, customerId: string) {
   return db.booking.findFirst({
-    where: { customerId, status: "DELIVERED", riderId: { not: null }, review: { is: null } },
+    where: {
+      customerId,
+      status: "DELIVERED",
+      review: { is: null },
+      rider: { is: { reviewsAsRider: { none: { customerId } } } },
+    },
     orderBy: [{ deliveredAt: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }, { id: "asc" }],
-    select: { id: true, refCode: true, type: true },
+    select: { id: true, refCode: true, type: true, rider: { select: { name: true } } },
   });
 }
 
 export async function requireCompletedBookingRatings(db: Pick<Prisma.TransactionClient, "booking">, customerId: string) {
-  if (await requiredBookingRating(db, customerId)) {
-    throw new CustomerError("Rate your completed bookings before making a new booking.", 409, "RATING_REQUIRED");
+  const booking = await requiredBookingRating(db, customerId);
+  if (booking) {
+    const name = booking.rider?.name.trim() || (booking.type === "RIDE" ? "your driver" : "your rider");
+    throw new CustomerError(`Rate ${name} before making a new booking.`, 409, "RATING_REQUIRED");
   }
 }

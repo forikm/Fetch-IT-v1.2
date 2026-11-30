@@ -153,7 +153,53 @@ test("read-only completed bookings do not request or submit ratings", async () =
   assert(!tree.some(node => node.type === "form"));
 });
 
-class CustomerError extends Error { constructor(message, status) { super(message); this.status = status; } }
+class CustomerError extends Error {
+  constructor(message, status, code) { super(message); this.status = status; this.code = code; }
+}
+
+test("only drivers this customer has never rated require a rating before a new booking", async () => {
+  const { requiredBookingRating, requireCompletedBookingRatings } = load("src/lib/booking-rating.ts", { "./customer-access": { CustomerError } });
+  const firstDriver = { id: "first-driver-trip", type: "RIDE", rider: { name: "Ramerto Santos", reviewsAsRider: [] } };
+  const laterTrip = { id: "repeat-driver-trip", type: "DELIVERY", rider: { name: "Another Driver", reviewsAsRider: [{ customerId: "customer-1" }] } };
+  const history = [laterTrip, { id: "without-driver", rider: null }, firstDriver];
+  const db = { booking: { findFirst: async ({ where, select }) => {
+    assert.equal(where.customerId, "customer-1");
+    assert.equal(where.status, "DELIVERED");
+    assert.deepEqual(where.review, { is: null });
+    assert.deepEqual(where.rider, { is: { reviewsAsRider: { none: { customerId: "customer-1" } } } });
+    assert.deepEqual(select.rider, { select: { name: true } });
+    const customer = where.rider.is.reviewsAsRider.none.customerId;
+    return history.find(trip => trip.rider && !trip.rider.reviewsAsRider.some(review => review.customerId === customer)) ?? null;
+  } } };
+  assert.equal((await requiredBookingRating(db, "customer-1")).id, firstDriver.id);
+  await assert.rejects(requireCompletedBookingRatings(db, "customer-1"), {
+    code: "RATING_REQUIRED", status: 409, message: "Rate Ramerto Santos before making a new booking.",
+  });
+
+  firstDriver.rider.reviewsAsRider.push({ customerId: "customer-1" });
+  assert.equal(await requiredBookingRating(db, "customer-1"), null);
+  await requireCompletedBookingRatings(db, "customer-1");
+});
+
+test("completion reminders name the driver and can be dismissed", () => {
+  const h = hooks();
+  let dismissed = 0;
+  const { BookingActions } = load("src/components/fetchit/shared/booking-actions.tsx", {
+    react: h.react, "@/hooks/use-online-status": { useOnlineStatus: () => true },
+    "@/lib/store": { useAppStore: select => select({ offlineAccess: false }) },
+    "@/components/ui/button": components, "@/components/ui/dialog": components,
+    "@/lib/customer-request": customerRequest, "@/lib/payment-policy": { customerPaymentVisible: () => false },
+    "./booking-rating-form": components, "./customer-payment-card": components, "./support-center": components,
+  });
+  const booking = { ...base, status: "DELIVERED", rider: { name: "Ramerto Santos" } };
+  const render = () => { h.reset(); return nodes(BookingActions({ booking, completionReminder: true, onDismissReminder: () => dismissed++ })); };
+  let tree = render();
+  tree.find(node => node.type === "Button" && node.props.children === "Rate Ramerto Santos").props.onClick();
+  tree = render();
+  assert(tree.some(node => node.type === "DialogTitle" && node.props.children === "Rate Ramerto Santos"));
+  tree.find(node => node.type === "Button" && node.props.children === "Dismiss").props.onClick();
+  assert.equal(dismissed, 1);
+});
 function reviewRoute(options = {}) {
   const creates = [], updates = [];
   const booking = { ...base, customerId: "customer-1", status: "DELIVERED", ...options };
@@ -197,7 +243,7 @@ test("the review API rejects invalid stars, other owners, unfinished trips and d
 
 test("the new-booking gate checks saved ratings before showing the booking form and rechecks after each rating", async () => {
   const h = hooks();
-  const pending = [{ id: "first", refCode: "FIT-1", type: "DELIVERY" }, { id: "second", refCode: "RIDE-2", type: "RIDE" }, null];
+  const pending = [{ id: "first", refCode: "FIT-1", type: "DELIVERY", rider: { name: "Ramon Reyes" } }, { id: "second", refCode: "RIDE-2", type: "RIDE", rider: { name: "Ramerto Santos" } }, null];
   const rated = [];
   const { BookingRatingGate } = load("src/components/fetchit/customer/booking-rating-gate.tsx", {
     react: h.react, "@/components/ui/button": components, "@/lib/customer-request": customerRequest,
@@ -207,11 +253,12 @@ test("the new-booking gate checks saved ratings before showing the booking form 
   const render = () => { h.reset(); return nodes(BookingRatingGate(props)); };
   assert(!render().some(node => node.type === "BookingForm"));
   h.effects(); await flush();
-  for (const id of ["first", "second"]) {
+  for (const [id, name] of [["first", "Ramon Reyes"], ["second", "Ramerto Santos"]]) {
     const tree = render();
     assert(!tree.some(node => node.type === "BookingForm"));
     const form = tree.find(node => node.type === "BookingRatingForm");
     assert.equal(form.props.bookingId, id);
+    assert(tree.some(node => node.type === "h3" && node.props.children.join("") === "Rate " + name));
     form.props.onRated();
     render(); h.effects(); await flush();
   }

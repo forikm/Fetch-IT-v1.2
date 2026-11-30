@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { customerResponse } from "@/lib/customer-request";
 import { BookingRatingForm } from "../shared/booking-rating-form";
 
-type PendingRating = { id: string; refCode: string; type: "RIDE" | "DELIVERY" };
+type PendingRating = { id: string; refCode: string; type: "RIDE" | "DELIVERY"; rider: { name: string } | null };
 type GateResult = { key: string; booking: PendingRating | null; error?: string };
 
 export function BookingRatingGate({ connected, revision, onRated, children }: {
@@ -56,7 +56,10 @@ export function BookingRatingGate({ connected, revision, onRated, children }: {
       {checking ? <p role="status" className="text-sm text-muted-foreground">Checking for completed bookings to rate…</p>
         : error ? <><p role="alert" className="text-sm text-destructive">{error}</p><Button type="button" variant="outline" onClick={() => setRefresh(value => value + 1)}>Retry rating check</Button></>
         : booking && <section aria-label="Required booking rating" className="space-y-4 rounded-xl border p-4">
-          <div><h3 className="font-semibold">Rate your completed {booking.type === "RIDE" ? "ride" : "delivery"}</h3><p className="mt-1 text-sm text-muted-foreground">{booking.refCode} · Submit a rating to continue booking.</p></div>
+          <div>
+            <h3 className="font-semibold">Rate {booking.rider?.name.trim() || (booking.type === "RIDE" ? "your driver" : "your rider")}</h3>
+            <p className="mt-1 text-sm text-muted-foreground">{booking.refCode} · Your first rating for this {booking.type === "RIDE" ? "driver" : "rider"} is required to continue booking.</p>
+          </div>
           <BookingRatingForm key={booking.id} bookingId={booking.id} unavailable={!connected} onRated={saved} />
         </section>}
     </div>}
