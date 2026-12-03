@@ -1,0 +1,4 @@
+CREATE TABLE "XenditTestSession" (
+  "checkoutId" TEXT NOT NULL PRIMARY KEY REFERENCES "DemoCheckout"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "sessionId" TEXT UNIQUE
+);

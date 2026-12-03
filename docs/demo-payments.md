@@ -63,6 +63,19 @@ Before real payments are introduced, use a provider checkout with verified
 webhooks, real refunds, provider fees, and a separately authorized payout
 integration. Demo results must never be treated as real payment verification.
 
+## Xendit Test Mode
+
+Set `XENDIT_TEST_SECRET_KEY` to a Xendit development key with Money-in Write
+permission. Checkout returns to the Vercel production domain or the preview
+deployment URL. Set `XENDIT_TEST_RETURN_ORIGIN` to override the HTTPS origin.
+New online checkout drafts use Xendit for GCash, Maya, and debit or credit card
+when the development key is configured. Xendit test checkout uses simulated funds.
+
+For automatic confirmation, set `XENDIT_TEST_WEBHOOK_TOKEN` to the token from
+Xendit's Test Mode Webhook settings. Point the Payment Session Completed and
+Expired webhook URLs at `/api/webhooks/xendit` on the customer app. The app also
+verifies the session directly with Xendit when the customer checks its status.
+
 ## Verification
 
 `node --test tests/payment-policy.test.mjs` checks currency rounding.

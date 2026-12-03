@@ -3,6 +3,20 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+
+export async function clearPaidCheckout(customerId: string, bookingType: string, draftId: string) {
+  // Clear only the saved request for this booking, including on a hosted checkout return.
+  try {
+    const storageKey = `fetchit:${customerId}:${bookingType === "RIDE" ? "ride-booking-submission" : "delivery-booking-submission"}`;
+    const saved = localStorage.getItem(storageKey);
+    const key = JSON.parse(saved ?? "null")?.key;
+    if (typeof key !== "string") return;
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([customerId, key])));
+    const id = `booking_${Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("")}`;
+    if (id === draftId && localStorage.getItem(storageKey) === saved) localStorage.removeItem(storageKey);
+  } catch { /* Local storage cannot change the committed payment result. */ }
+}
+
 export function DemoCheckoutControls({ checkoutId, amount, customerId, draftId, bookingType, retryOnly = false }: { checkoutId: string; amount: string; customerId: string; draftId: string | null; bookingType: string; retryOnly?: boolean }) {
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -20,19 +34,7 @@ export function DemoCheckoutControls({ checkoutId, amount, customerId, draftId, 
         setRatingRequired(data.code === "RATING_REQUIRED");
         throw new Error(data.error || "Payment could not be completed. Please retry.");
       }
-      if (outcome === "SUCCEEDED" && draftId) {
-        // Clear only this paid request's retry key. A subsequent deliberate
-        // booking of the same route must get a new key; other tabs keep theirs.
-        try {
-          const storageKey = `fetchit:${customerId}:${bookingType === "RIDE" ? "ride-booking-submission" : "delivery-booking-submission"}`;
-          const saved = JSON.parse(localStorage.getItem(storageKey) ?? "null");
-          if (typeof saved?.key === "string") {
-            const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([customerId, saved.key])));
-            const id = `booking_${Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("")}`;
-            if (id === draftId && localStorage.getItem(storageKey) === JSON.stringify(saved)) localStorage.removeItem(storageKey);
-          }
-        } catch { /* Local storage cannot change the committed payment result. */ }
-      }
+      if (outcome === "SUCCEEDED" && draftId) await clearPaidCheckout(customerId, bookingType, draftId);
       setResult(outcome); setReturnUrl(data.returnUrl);
     } catch (error) { setError(error instanceof Error ? error.message : "Reconnect and retry your payment."); }
     finally { pending.current = false; setBusy(false); }

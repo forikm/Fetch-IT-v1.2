@@ -432,9 +432,16 @@ model DemoCheckout {
   resolvedAt DateTime?
   booking    Booking?           @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   draft      CheckoutDraft?     @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  xenditTestSession XenditTestSession?
 
   @@index([bookingId, createdAt])
   @@index([draftId, createdAt])
+}
+
+model XenditTestSession {
+  checkoutId String       @id
+  sessionId  String?      @unique
+  checkout   DemoCheckout @relation(fields: [checkoutId], references: [id], onDelete: Cascade)
 }
 
 // A quote and validated order snapshot, never an active booking or rider job.

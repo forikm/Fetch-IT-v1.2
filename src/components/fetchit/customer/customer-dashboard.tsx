@@ -1282,7 +1282,7 @@ function BookingForm({
           )}
           <div className="space-y-2">
             <Label htmlFor="payment-method">Payment method</Label>
-            <select id="payment-method" className="w-full rounded-md border bg-background p-3" value={paymentMethod} disabled={submitting || attemptStatus === "checking"} onChange={event => setPaymentMethod(event.target.value)}><option value="CASH">{isRide ? "Cash — pay your driver" : "Cash — pay at drop-off"}</option><option value="DEMO_GCASH">GCash (simulated)</option><option value="DEMO_MAYA">Maya (simulated)</option><option value="DEMO_BANK">Bank account (simulated)</option></select>
+            <select id="payment-method" className="w-full rounded-md border bg-background p-3" value={paymentMethod} disabled={submitting || attemptStatus === "checking"} onChange={event => setPaymentMethod(event.target.value)}><option value="CASH">{isRide ? "Cash — pay your driver" : "Cash — pay at drop-off"}</option><option value="DEMO_GCASH">GCash (simulated)</option><option value="DEMO_MAYA">Maya (simulated)</option><option value="DEMO_BANK">Debit or credit card (test mode)</option></select>
             {paymentMethod !== "CASH" && <p className="text-sm text-muted-foreground">Simulated payment. No money is charged.</p>}
           </div>
 

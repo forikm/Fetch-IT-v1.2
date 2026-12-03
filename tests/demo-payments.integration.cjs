@@ -11,9 +11,11 @@ const { NextRequest } = require('next/server');
 const ts = require('typescript');
 if (process.env.RUN_DEMO_INTEGRATION !== '1') throw Error('Set RUN_DEMO_INTEGRATION=1.');
 const root = path.resolve(__dirname, '..');
-process.loadEnvFile(path.join(root, '.env'));
-const schema = 'fetch_demo_test_' + crypto.randomUUID().replaceAll('-', '');
+const envFile = path.join(root, '.env');
+if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
 const target = new URL(process.env.BOOKING_TEST_DATABASE_URL || process.env.DATABASE_URL);
+const disposableLocalDatabase = /^\/fetch_xendit_test_[a-f0-9]+$/.test(target.pathname) && target.hostname === '127.0.0.1';
+const schema = disposableLocalDatabase ? 'public' : 'fetch_demo_test_' + crypto.randomUUID().replaceAll('-', '');
 target.searchParams.set('schema', schema);
 target.searchParams.set('options', `-c search_path=${schema},pg_catalog`);
 const databaseUrl = target.toString();
@@ -29,32 +31,40 @@ function load(file) {
   cached.set(absolute, exports);
   const owner = absolute.includes('fetch-admin') ? path.resolve(root, '../fetch-admin') : absolute.includes('fetch-rider') ? path.resolve(root, '../fetch-rider') : root;
   const compiled = ts.transpileModule(fs.readFileSync(absolute, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true } }).outputText;
-  vm.runInNewContext(compiled, { exports, Buffer, process, console: { info() {}, error(...args) { if (args[0] === '[bookings POST] error') console.error(...args); } }, Date, URL,
-    require(name) {
+  const evaluate = vm.compileFunction(compiled, ['exports', 'require', 'console'], { filename: absolute });
+  evaluate(exports,
+    function requireFixture(name) {
       if (name === './db' || name === '@/lib/db') return { db };
       if ((name === './session' || name === '@/lib/session') && owner !== path.resolve(root, '../fetch-admin')) return { getSession: async () => session };
       if (name === '@/lib/admin-access') return { currentAdmin: async () => session?.role === 'ADMIN' ? db.user.findUnique({ where: { id: session.uid } }) : null };
       if (name === 'next/headers') return { cookies: async () => ({ get: () => cookie ? { value: cookie } : undefined, set(_, value) { cookie = value; }, delete() { cookie = ''; } }) };
       if (name === 'next/navigation') return { redirect() { throw Error('Redirect'); } };
       if (name === 'nodemailer') return { createTransport: () => ({ close() {}, async sendMail(message) { if (failMail) throw Error('SMTP failed'); messages.push(message); return { accepted: [message.to] }; } }) };
+      if (name.startsWith('.') && name.endsWith('.json')) return require(path.resolve(path.dirname(absolute), name));
       if (name.startsWith('.')) return load(path.resolve(path.dirname(absolute), name + '.ts'));
       if (name.startsWith('@/')) return load(path.resolve(owner, name.replace('@/', 'src/') + '.ts'));
       return require(name);
     },
-  }, { filename: absolute });
+    { info() {}, warn() {}, error(...args) { if (args[0] === '[bookings POST] error') console.error(...args); } });
   return exports;
 }
 function actor(user) { return { uid: user.id, name: user.name, role: user.role }; }
 async function prepare() {
-  assert.equal((await db.$queryRaw`SELECT nspname FROM pg_namespace WHERE nspname=${schema}`).length, 0);
-  ownsSchema = true;
+  if (disposableLocalDatabase) {
+    assert.deepEqual(await db.$queryRaw`SELECT id FROM "User"`, [{ id: 'xendit-fixture-admin' }]);
+  } else {
+    assert.equal((await db.$queryRaw`SELECT nspname FROM pg_namespace WHERE nspname=${schema}`).length, 0);
+    ownsSchema = true;
+  }
   const migration = spawnSync(process.execPath, [path.join(root, 'node_modules/prisma/build/index.js'), 'migrate', 'deploy'], { cwd: root, env: { ...process.env, DATABASE_URL: databaseUrl }, windowsHide: true, encoding: 'utf8', timeout: 90000 });
   const diagnostic = `${migration.stdout || ''}\n${migration.stderr || ''}`.replace(/postgres(?:ql)?:\/\/\S+/g, '[database URL redacted]');
   assert.equal(migration.status, 0, `Isolated migrations must succeed. ${diagnostic.slice(-1800)}`);
   assert((await db.$queryRaw`SHOW search_path`)[0].search_path.includes(schema));
-  for (const fn of await db.$queryRaw`SELECT p.proname AS name FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=${schema}`) {
-    assert(/^fetch_[a-z_]+$/.test(fn.name));
-    await db.$executeRawUnsafe(`ALTER FUNCTION "${schema}"."${fn.name}"() SET search_path TO "${schema}", pg_catalog`);
+  if (!disposableLocalDatabase) {
+    for (const fn of await db.$queryRaw`SELECT p.proname AS name FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname=${schema}`) {
+      assert(/^fetch_[a-z_]+$/.test(fn.name));
+      await db.$executeRawUnsafe(`ALTER FUNCTION "${schema}"."${fn.name}"() SET search_path TO "${schema}", pg_catalog`);
+    }
   }
 }
 async function request(handler, body, status = 200, id, method = 'POST', headers = {}) {
@@ -63,19 +73,121 @@ async function request(handler, body, status = 200, id, method = 'POST', headers
   assert.equal(response.status, status, `Expected ${status}; got ${response.status}: ${data.error || ''}`);
   return data;
 }
+async function verifyXendit(create, resolve, retryCheckout, signIn, customer, other, booking) {
+  const checkout = load('src/app/api/checkouts/[id]/xendit/route.ts').POST;
+  const webhook = load('src/app/api/webhooks/xendit/route.ts').POST;
+  const config = {
+    XENDIT_TEST_SECRET_KEY: 'xnd_development_fixture',
+    XENDIT_TEST_RETURN_ORIGIN: 'https://fixture.invalid',
+    XENDIT_TEST_WEBHOOK_TOKEN: 'fixture-only-token',
+    VERCEL_ENV: 'production',
+  };
+  const original = Object.fromEntries(Object.keys(config).map(key => [key, process.env[key]]));
+  Object.assign(process.env, config);
+  const realFetch = global.fetch;
+  const sessions = new Map();
+  global.fetch = async (input, init) => {
+    const url = new URL(input);
+    if (url.origin !== 'https://api.xendit.co') return realFetch(input, init);
+    assert.equal(init.headers.Authorization, `Basic ${Buffer.from('xnd_development_fixture:').toString('base64')}`);
+    if (url.pathname === '/sessions' && init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      assert.equal(body.success_return_url, `https://fixture.invalid/checkout/${body.reference_id}?xendit=return`);
+      assert.equal(body.cancel_return_url, body.success_return_url);
+      assert.equal(body.capture_method, 'AUTOMATIC');
+      assert.equal(body.allow_save_payment_method, 'DISABLED');
+      const id = 'ps-' + crypto.randomBytes(12).toString('hex');
+      const session = { ...body, payment_session_id: id, status: 'ACTIVE', payment_link_url: `https://dev.xen.to/${id}` };
+      sessions.set(id, session);
+      return Response.json(session, { status: 201 });
+    }
+    const session = sessions.get(url.pathname.split('/').at(-1));
+    return session ? Response.json(session) : new Response(null, { status: 404 });
+  };
+  const sendWebhook = (session, token = config.XENDIT_TEST_WEBHOOK_TOKEN) => webhook(new Request(
+    'https://fixture.invalid/api/webhooks/xendit',
+    { method: 'POST', headers: { 'x-callback-token': token }, body: JSON.stringify({ event: 'payment_session.completed', data: session }) },
+  ));
+
+  try {
+    const { xenditTestConfig } = load('src/lib/xendit-test.ts');
+    process.env.XENDIT_TEST_SECRET_KEY = 'xnd_production_fixture';
+    assert.throws(() => xenditTestConfig(), /requires a development secret key/);
+    process.env.XENDIT_TEST_SECRET_KEY = config.XENDIT_TEST_SECRET_KEY;
+    for (const [method, channel] of Object.entries({ DEMO_GCASH: 'GCASH', DEMO_MAYA: 'PAYMAYA', DEMO_BANK: 'CARDS' })) {
+      signIn(customer);
+      const result = await request(create, { ...booking, paymentMethod: method }, 200, undefined, 'POST', { 'Idempotency-Key': crypto.randomUUID() });
+      const id = result.checkoutUrl.split('/').at(-1);
+      const draft = await db.checkoutDraft.findFirstOrThrow({ where: { checkouts: { some: { id } } } });
+      await request(resolve, { outcome: 'SUCCEEDED' }, 409, id);
+      signIn(other);
+      await request(checkout, { action: 'start' }, 404, id);
+      signIn(customer);
+      const count = sessions.size;
+      const [start, parallel] = await Promise.all([
+        request(checkout, { action: 'start' }, 200, id),
+        request(checkout, { action: 'start' }, 200, id),
+      ]);
+      assert.equal(start.checkoutUrl, parallel.checkoutUrl);
+      assert.equal(sessions.size, count + 1);
+      const session = [...sessions.values()].find(item => item.reference_id === id);
+      const fare = draft.bookingData.totalFare;
+      assert.equal(session.amount, fare);
+      assert.equal(session.expires_at, draft.expiresAt.toISOString());
+      assert.deepEqual(session.allowed_payment_channels, [channel]);
+      assert.equal((await sendWebhook(session, 'invalid')).status, 401);
+      assert.equal((await sendWebhook({ ...session, status: 'COMPLETED' })).status, 503);
+      assert.equal(await db.booking.count({ where: { id: draft.id } }), 0);
+
+      if (method === 'DEMO_MAYA') {
+        session.status = 'CANCELED';
+        assert.equal((await request(checkout, { action: 'check' }, 200, id)).status, 'CANCELLED');
+        assert.notEqual((await request(retryCheckout, {}, 200, id)).checkoutUrl, result.checkoutUrl);
+        assert.equal(await db.booking.count({ where: { id: draft.id } }), 0);
+      } else {
+        Object.assign(session, { status: 'COMPLETED', payment_id: `py-${crypto.randomUUID()}`, updated: new Date().toISOString(), amount: fare + 1 });
+        await request(checkout, { action: 'check' }, 502, id);
+        session.amount = fare;
+        const [event, checked] = await Promise.all([sendWebhook(session), request(checkout, { action: 'check' }, 200, id)]);
+        assert.equal(event.status, 200);
+        assert.equal(checked.status, 'SUCCEEDED');
+        assert.equal((await sendWebhook(session)).status, 200);
+        const confirmed = await db.booking.findUniqueOrThrow({ where: { id: draft.id } });
+        assert.equal(confirmed.paymentStatus, 'PAID');
+        assert.equal(confirmed.paymentReference, `TEST-XENDIT-${session.payment_id}`);
+        assert.equal(Number(confirmed.customerPaidAmount), fare);
+        assert.equal(await db.paymentEvent.count({ where: { bookingId: confirmed.id, action: 'DEMO_CHECKOUT_SUCCEEDED' } }), 1);
+        await db.booking.delete({ where: { id: confirmed.id } });
+      }
+      await db.checkoutDraft.delete({ where: { id: draft.id } });
+    }
+    console.log('PASS: Xendit sandbox channels, checkout ownership, session reuse, verified webhook, and atomic booking confirmation.');
+  } finally {
+    global.fetch = realFetch;
+    for (const [key, value] of Object.entries(original)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+
 async function main() {
   try {
     await prepare();
     const customer = await db.user.create({ data: { name: 'Demo customer', email: 'customer@fixture.invalid' } });
     const other = await db.user.create({ data: { name: 'Other customer', email: 'other@fixture.invalid' } });
-    const admin = await db.user.create({ data: { name: 'Admin', email: 'admin@fixture.invalid', role: 'ADMIN' } });
-    const riders = [];
-    for (let i = 0; i < 2; i++) riders.push(await db.user.create({ data: { name: `Rider ${i}`, email: `rider${i}@fixture.invalid`, role: 'RIDER', riderProfile: { create: { vehicleClass: 'MOTORCYCLE' } }, riderPresence: { create: { isOnline: true } } } }));
     const signIn = user => { session = { ...actor(user), email: user.email }; };
-    const start = load('src/app/api/bookings/[id]/demo-checkout/route.ts').POST;
     const resolve = load('src/app/api/checkouts/[id]/route.ts').POST;
     const retryCheckout = load('src/app/api/checkouts/[id]/retry/route.ts').POST;
     const create = load('src/app/api/bookings/route.ts').POST;
+    const xenditCustomer = await db.user.create({ data: { name: 'Xendit test customer', email: 'xendit@fixture.invalid' } });
+    const xenditBooking = { type: 'RIDE', vehicleClass: 'MOTORCYCLE', pickup: { label: 'Lingayen pickup', lat: 16.0206, lng: 120.2321 }, dropoff: { label: 'Dagupan destination', lat: 16.0433, lng: 120.3333 }, passengers: 1 };
+    await verifyXendit(create, resolve, retryCheckout, signIn, xenditCustomer, other, xenditBooking);
+    if (process.env.XENDIT_CHECKOUT_ONLY === '1') return;
+    const admin = await db.user.create({ data: { name: 'Admin', email: 'admin@fixture.invalid', role: 'ADMIN' } });
+    const riders = [];
+    for (let i = 0; i < 2; i++) riders.push(await db.user.create({ data: { name: `Rider ${i}`, email: `rider${i}@fixture.invalid`, role: 'RIDER', riderProfile: { create: { vehicleClass: 'MOTORCYCLE' } }, riderPresence: { create: { isOnline: true } } } }));
+    const start = load('src/app/api/bookings/[id]/demo-checkout/route.ts').POST;
     const cancel = load('src/app/api/bookings/[id]/cancel/route.ts').POST;
     const status = load('../fetch-rider/src/app/api/bookings/[id]/route.ts').PATCH;
     const proof = load('../fetch-rider/src/app/api/bookings/[id]/proof/route.ts').POST;
