@@ -49,6 +49,19 @@ async function handleGET(req: NextRequest) {
     const from = url.searchParams.get("from");
     const to = url.searchParams.get("to");
     if ((from && !Number.isFinite(Date.parse(from))) || (to && !Number.isFinite(Date.parse(to)))) throw new CustomerError("Choose valid history dates.", 400);
+    const date = filter === "history" ? url.searchParams.get("date") : null;
+    let finishedOn: Prisma.BookingWhereInput | undefined;
+    const orderBy: Prisma.BookingOrderByWithRelationInput[] = [];
+    if (date) {
+      let start: Date;
+      try { start = parsePickupSchedule(`${date}T00:00`)!; }
+      catch { throw new CustomerError("Choose a valid history date.", 400); }
+      const range = { gte: start, lt: new Date(start.getTime() + 86_400_000) };
+      finishedOn = { OR: [{ status: "CANCELLED", cancelledAt: range }, { status: "DELIVERED", deliveredAt: range }] };
+    }
+    if (filter === "history" && status === "CANCELLED") orderBy.push({ cancelledAt: { sort: "desc", nulls: "last" } });
+    if (filter === "history" && status === "DELIVERED") orderBy.push({ deliveredAt: { sort: "desc", nulls: "last" } });
+    orderBy.push({ createdAt: "desc" }, { id: "desc" });
 
     const where = { customerId: session.uid };
 
@@ -65,10 +78,10 @@ async function handleGET(req: NextRequest) {
         ...statusFilter,
         ...(filter === "history" && (status === "DELIVERED" || status === "CANCELLED") ? { status } : {}),
         ...(filter === "history" && query ? { OR: [{ refCode: { contains: query, mode: "insensitive" as const } }, { pickupLabel: { contains: query, mode: "insensitive" as const } }, { dropoffLabel: { contains: query, mode: "insensitive" as const } }] } : {}),
-        ...(filter === "history" && (from || to) ? { createdAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } } : {}),
+        ...(finishedOn ? { AND: [finishedOn] } : filter === "history" && (from || to) ? { createdAt: { ...(from ? { gte: new Date(from) } : {}), ...(to ? { lte: new Date(to) } : {}) } } : {}),
         ...(type === "DELIVERY" || type === "RIDE" ? { type } : {}),
       },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      orderBy,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       include: { dispatch: { select: dispatchSelect },
         customer: { select: { id: true, name: true, phone: true } },

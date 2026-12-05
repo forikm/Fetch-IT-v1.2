@@ -16,6 +16,7 @@ function harness() {
     '@/lib/dispatch': { expireRiderOffers: async () => {} }, '@/lib/db': { db: { booking: {
       findMany: async query => { queries.push(query); const start = query.cursor ? records.findIndex(row => row.id === query.cursor.id) + query.skip : 0; return records.slice(start, start + query.take); },
     } } }, '@/lib/ticket': { omitTicket: b => b },
+    '@/lib/pickup-schedule': require('../src/lib/pickup-schedule.ts'),
   };
   vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/app/api/bookings/route.ts', 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -41,4 +42,14 @@ test('history search, status and dates remain scoped; active bookings retain the
   assert.equal(where.customerId, 'owner'); assert.equal(where.type, 'RIDE'); assert.equal(where.status, 'DELIVERED');
   assert.equal(where.OR[0].refCode.contains, 'Dagupan'); assert(where.createdAt.gte && where.createdAt.lte);
   await h.get('filter=active&type=RIDE'); assert.equal(h.queries[1].take, 101);
+});
+test('the single history date uses Philippine midnight and the cancellation timestamp', async () => {
+  const h = harness();
+  await h.get('filter=history&type=DELIVERY&status=CANCELLED&date=2026-12-05');
+  const { where, orderBy } = h.queries[0];
+  const { cancelledAt } = where.AND[0].OR[0];
+  assert.equal(where.status, 'CANCELLED');
+  assert.equal(cancelledAt.gte.toISOString(), '2026-12-04T16:00:00.000Z');
+  assert.equal(cancelledAt.lt.toISOString(), '2026-12-05T16:00:00.000Z');
+  assert.equal(orderBy[0].cancelledAt.sort, 'desc');
 });

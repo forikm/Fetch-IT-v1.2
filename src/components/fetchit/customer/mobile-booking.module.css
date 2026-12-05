@@ -319,6 +319,16 @@
     flex: 0 1 auto;
   }
 
+  .reviewStage .mapFrame {
+    flex: none;
+    height: clamp(96px, 21dvh, 184px);
+  }
+
+  .reviewStage:has(.mapViewport) .tripSheet {
+    flex: 1 1 auto;
+    max-height: none;
+  }
+
   .footer {
     position: relative;
     z-index: 1;

@@ -1,8 +1,9 @@
 "use client";
 import { useRef, useState } from "react";
+import { Phone, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from "@/components/ui/dialog";
-export function RideSosButton({ bookingId, disabled }: { bookingId: string; disabled: boolean }) {
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose, DialogTrigger } from "@/components/ui/dialog";
+export function RideSosButton({ bookingId, canAlert, disabled }: { bookingId: string; canAlert: boolean; disabled: boolean }) {
   const [state, setState] = useState<"idle" | "locating" | "sending" | "sent">("idle");
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -26,8 +27,20 @@ export function RideSosButton({ bookingId, disabled }: { bookingId: string; disa
     } catch (failure) { setState("idle"); setError(failure instanceof Error && failure.name !== "AbortError" ? failure.message : "Safety alert delivery could not be confirmed. Retry or use Dial 911."); }
     finally { pending.current = false; }
   }
-  return <div className="space-y-1"><Button variant="destructive" className="min-h-12 w-full" disabled={disabled || state !== "idle"} onClick={() => setConfirming(true)}>{state === "locating" ? "Getting your location…" : state === "sending" ? "Sending safety alert…" : state === "sent" ? "Safety alert saved for staff" : "Alert Fetch-It staff"}</Button>
-    <Dialog open={confirming} onOpenChange={setConfirming}><DialogContent><DialogHeader><DialogTitle>Alert Fetch-It staff?</DialogTitle><DialogDescription>This shares your current GPS location and ride details with Fetch-It staff for urgent review. A staff response is not guaranteed. For immediate emergency help, call 911.</DialogDescription></DialogHeader><DialogFooter><DialogClose asChild><Button variant="outline" className="min-h-12" autoFocus>Go back</Button></DialogClose><Button variant="destructive" className="min-h-12" disabled={disabled || state !== "idle"} onClick={() => { setConfirming(false); void send(); }}>Send safety alert</Button></DialogFooter></DialogContent></Dialog>
-    {state === "sent" && <p role="status" className="text-xs">Your alert and location are saved for staff review. Use Dial 911 for immediate emergency help.</p>}
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}</div>;
+  return <Dialog>
+    <DialogTrigger asChild><Button type="button" variant="outline" className="min-h-12 border-destructive/30 text-destructive"><ShieldAlert aria-hidden="true" />Safety</Button></DialogTrigger>
+    <DialogContent>
+      <DialogHeader><DialogTitle>Ride safety</DialogTitle><DialogDescription>For immediate emergency help, call 911.</DialogDescription></DialogHeader>
+      <Button asChild variant="destructive" className="min-h-12 w-full"><a href="tel:911"><Phone aria-hidden="true" />Dial 911</a></Button>
+      {canAlert && <>
+        <Button type="button" variant="outline" className="min-h-12 w-full" disabled={disabled || state !== "idle"} onClick={() => setConfirming(true)}>{state === "locating" ? "Getting your location…" : state === "sending" ? "Sending safety alert…" : state === "sent" ? "Safety alert saved for staff" : "Alert Fetch-It staff"}</Button>
+        <Dialog open={confirming} onOpenChange={setConfirming}><DialogContent>
+          <DialogHeader><DialogTitle>Alert Fetch-It staff?</DialogTitle><DialogDescription>This shares your GPS location and ride details with Fetch-It staff. Use 911 if you need immediate help.</DialogDescription></DialogHeader>
+          <DialogFooter><DialogClose asChild><Button variant="outline" className="min-h-12" autoFocus>Go back</Button></DialogClose><Button variant="destructive" className="min-h-12" disabled={disabled || state !== "idle"} onClick={() => { setConfirming(false); void send(); }}>Send safety alert</Button></DialogFooter>
+        </DialogContent></Dialog>
+      </>}
+      {state === "sent" && <p role="status" className="text-sm">Your alert and location are saved for staff review.</p>}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    </DialogContent>
+  </Dialog>;
 }

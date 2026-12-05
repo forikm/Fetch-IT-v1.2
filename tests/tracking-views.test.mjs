@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import * as bookingUi from "../src/lib/customer-booking-ui.ts";
+import * as paymentPolicy from "../src/lib/payment-policy.ts";
 
 
 const jsx = { jsx: (type, props, key) => ({ type, props, key }), jsxs: (type, props, key) => ({ type, props, key }) };
@@ -16,6 +17,7 @@ function load(file, mocks) {
     if (name === "react/jsx-runtime") return jsx;
     if (name === "@/hooks/use-customer-overlay-history") return { useCustomerOverlayHistory() {} };
     if (name === "@/lib/customer-booking-ui") return bookingUi;
+    if (name === "@/lib/payment-policy") return paymentPolicy;
     if (name === "@/lib/booking-wait") return bookingWait;
     return mocks[name] ?? new Proxy({}, { get: (_, key) => key === "cn" ? (...args) => args.join(" ") : String(key) });
   } });
@@ -75,7 +77,7 @@ test("accepted ride cards open details by card or keyboard button without interc
   assert.equal(CustomerBookingCard({ ...props, booking: { ...ride, type: "DELIVERY" } }).props.onClick, undefined);
 });
 
-test("ride details show the rider profile, local position, and an emergency dialer link", () => {
+test("ride details show the rider profile, local position, and consolidated safety controls", () => {
   const local = { lat: 14.61, lng: 120.91 };
   let trackingEnabled;
   const { RideTrackingView } = load("../src/components/fetchit/customer/ride-tracking-view.tsx", {
@@ -88,7 +90,7 @@ test("ride details show the rider profile, local position, and an emergency dial
   const tree = render("ACCEPTED");
   assert.equal(trackingEnabled, true);
   assert.equal(tree.find(node => node.type === "LiveTrackingMap").props.customer, local);
-  assert.equal(tree.find(node => node.type === "a" && node.props.children?.includes("Dial 911")).props.href, "tel:911");
+  assert.equal(tree.find(node => node.type === "RideSosButton").props.canAlert, true);
   assert(tree.some(node => node.type === "dd" && node.props.children === "ABC 123"));
   assert(tree.some(node => node.type === "dd" && node.props.children === 24));
   assert(tree.some(node => node.type === "a" && node.props.href === "tel:+639171234567"));
@@ -96,6 +98,7 @@ test("ride details show the rider profile, local position, and an emergency dial
   for (const status of ["PICKED_UP", "IN_TRANSIT", "DELIVERED", "CANCELLED"]) {
     const next = render(status);
     assert(!next.some(node => node.type === "CancelBooking"));
+    assert.equal(next.find(node => node.type === "RideSosButton").props.canAlert, ["PICKED_UP", "IN_TRANSIT"].includes(status));
     assert.equal(trackingEnabled, ["PICKED_UP", "IN_TRANSIT"].includes(status));
   }
 });

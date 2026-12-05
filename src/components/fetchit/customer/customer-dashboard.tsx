@@ -134,6 +134,8 @@ export interface Booking {
   etaMinutes: number | null;
   createdAt: string;
   updatedAt: string;
+  cancelledAt?: string | null;
+  deliveredAt?: string | null;
   customerPickupConfirmedAt?: string | null;
   customerDropoffConfirmedAt?: string | null;
   customer: { id: string; name: string; phone: string | null };
@@ -261,8 +263,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
     if (status === "history") {
       if (filters.query.trim()) query.set("q", filters.query.trim());
       if (filters.status) query.set("status", filters.status);
-      if (filters.from) query.set("from", new Date(filters.from + "T00:00:00").toISOString());
-      if (filters.to) query.set("to", new Date(filters.to + "T23:59:59.999").toISOString());
+      if (filters.date) query.set("date", filters.date);
     }
     if (cursor) query.set("cursor", cursor);
     return query.toString();
@@ -1047,6 +1048,16 @@ function BookingForm({
     );
   }
 
+  function paymentOptions() {
+    return <div className="space-y-1.5">
+      <Label htmlFor="payment-method">Payment method</Label>
+      <select id="payment-method" className="min-h-12 w-full rounded-lg border border-input bg-background px-3 text-base" value={paymentMethod} disabled={submitting || attemptStatus === "checking"} onChange={event => setPaymentMethod(event.target.value)}>
+        <option value="CASH">{isRide ? "Cash — pay your driver" : "Cash — pay at drop-off"}</option><option value="DEMO_GCASH">GCash (test mode)</option><option value="DEMO_MAYA">Maya (test mode)</option><option value="DEMO_BANK">Card (test mode)</option>
+      </select>
+      {paymentMethod !== "CASH" && <p className="text-sm text-muted-foreground">Test payment. No money is charged.</p>}
+    </div>;
+  }
+
   return (
     <form
       onSubmit={(e) => e.preventDefault()}
@@ -1105,7 +1116,7 @@ function BookingForm({
         </div>
       ) : (
       <>
-      <div ref={stepContent} role="region" aria-label={stepLabels[step]} tabIndex={-1} className={mobileBooking ? bookingStyles.stage : "min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 outline-none sm:px-6"}>
+      <div ref={stepContent} role="region" aria-label={stepLabels[step]} tabIndex={-1} className={mobileBooking ? cn(bookingStyles.stage, step === 3 && bookingStyles.reviewStage) : "min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 outline-none sm:px-6"}>
       {(!mobileBooking || reviewDraft || (!connected && step < 3) || coverageError || !area) && <div className={mobileBooking ? bookingStyles.notices : "space-y-4"}>
       {reviewDraft && <p role="status" className="text-sm font-medium">Editing {stepLabels[step].toLowerCase()}</p>}
       {!mobileBooking && step === 0 && !reviewDraft && resumingDraft && connected && <p role="status" className="text-sm text-muted-foreground">Draft restored.</p>}
@@ -1254,19 +1265,15 @@ function BookingForm({
                 {!scheduleValid && <p role="alert" className="text-destructive">Pickup time has passed. Edit the details to choose a new time.</p>}
                 {!isRide && cargoNotes && <p className="break-words text-muted-foreground [overflow-wrap:anywhere]">{cargoNotes}</p>}
               </div>
-              {mobileBooking ? (
-                <div className="shrink-0 space-y-1 text-right" aria-live="polite">
-                  <p className="text-xs text-muted-foreground">{appliedReward ? "Cash due" : "Estimated fare"}</p>
-                  <strong className="text-xl tabular-nums">{estimate ? formatPeso(appliedReward?.due ?? estimate.fare.totalFare) : "—"}</strong>
-                </div>
-              ) : <Button type="button" variant="ghost" size="sm" disabled={submitting || attemptStatus === "checking"} aria-label="Edit booking details" onClick={() => editFromReview(2)} className="min-h-12 px-3 text-sm">Edit</Button>}
+              <Button type="button" variant="ghost" size="sm" disabled={submitting || attemptStatus === "checking"} aria-label="Edit booking details" onClick={() => editFromReview(2)} className="min-h-12 px-3 text-sm">Edit</Button>
             </div>
-            {mobileBooking && <Button type="button" variant="ghost" size="sm" disabled={submitting || attemptStatus === "checking"} aria-label="Edit booking details" onClick={() => editFromReview(2)} className="min-h-12 px-3 text-sm">Edit details</Button>}
           </section>
 
           {cashRewards && (rewards?.enabled || selectedReward) && (
-            <section className="space-y-2 border-y py-3 text-sm">
-              <Label htmlFor="booking-reward">Apply a reward</Label>
+            <details className="rounded-lg border bg-card px-3 text-sm" open={selectedReward && !appliedReward ? true : undefined}>
+              <summary className="min-h-12 cursor-pointer py-3 font-medium">{appliedReward ? "Reward applied" : "Apply a reward"}</summary>
+              <div className="space-y-2 pb-3">
+              <Label htmlFor="booking-reward" className="sr-only">Reward voucher</Label>
               <select id="booking-reward" className="w-full rounded-md border bg-background p-3" aria-describedby="booking-reward-hint" value={selectedReward?.id ?? ""} disabled={submitting || needsStatusCheck} onChange={event => setRewardSelection([...eligibleVouchers.values()].find(voucher => voucher.id === event.target.value) ?? null)}>
                 <option value="">No voucher</option>
                 {selectedReward && eligibleVouchers.get(selectedReward.sku)?.id !== selectedReward.id && <option value={selectedReward.id}>{REWARD_STORE[selectedReward.sku]?.title ?? "Saved voucher"}</option>}
@@ -1278,13 +1285,10 @@ function BookingForm({
                 <div className="flex justify-between gap-3"><dt>Fetch-It reward</dt><dd>−{formatPeso(appliedReward.discount)}</dd></div>
                 <div className="flex justify-between gap-3 font-semibold"><dt>Cash due</dt><dd>{formatPeso(appliedReward.due)}</dd></div>
               </dl>}
-            </section>
+              </div>
+            </details>
           )}
-          <div className="space-y-2">
-            <Label htmlFor="payment-method">Payment method</Label>
-            <select id="payment-method" className="w-full rounded-md border bg-background p-3" value={paymentMethod} disabled={submitting || attemptStatus === "checking"} onChange={event => setPaymentMethod(event.target.value)}><option value="CASH">{isRide ? "Cash — pay your driver" : "Cash — pay at drop-off"}</option><option value="DEMO_GCASH">GCash (simulated)</option><option value="DEMO_MAYA">Maya (simulated)</option><option value="DEMO_BANK">Debit or credit card (test mode)</option></select>
-            {paymentMethod !== "CASH" && <p className="text-sm text-muted-foreground">Simulated payment. No money is charged.</p>}
-          </div>
+          {!mobileBooking && paymentOptions()}
 
           {estimate && <BookingFareBreakdown estimate={estimate} bookingType={bookingType} pricedPassengers={isRide && vehicleClass === "TRICYCLE" ? Number(passengers) : 1} />}
           {mobileBooking && routeSummary()}
@@ -1295,7 +1299,8 @@ function BookingForm({
 
       {/* Navigation */}
       {(!mobileBooking || step >= 2) && <div key={mobileBooking ? step : undefined} className={cn("shrink-0 space-y-3 border-t bg-background px-4 py-3 sm:px-6", bookingStyles.footer, mobileBooking && MOBILE_BOOKING_SHEET_REVEAL)}>
-      {step === 3 && !mobileBooking && estimate && <div className="flex items-baseline justify-between gap-2" role="status"><span className="text-sm font-medium">{appliedReward ? "Cash due" : "Total fare"}</span><strong className="text-2xl tabular-nums">{formatPeso(appliedReward?.due ?? estimate.fare.totalFare)}</strong></div>}
+      {step === 3 && <div className="flex items-baseline justify-between gap-2" role="status"><span className="text-sm font-medium">{appliedReward ? "Cash due" : "Estimated fare"}</span><strong className="text-xl tabular-nums">{estimate ? formatPeso(appliedReward?.due ?? estimate.fare.totalFare) : "—"}</strong></div>}
+      {step === 3 && mobileBooking && paymentOptions()}
       {step === 3 && error && <p role="alert" className="flex items-start gap-2 text-sm text-destructive"><AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />{error}</p>}
       {step === 3 && !connected && <p id="booking-reconnect-hint" role="status" className="text-sm text-muted-foreground">{needsStatusCheck ? "Reconnect to check your booking. Your draft is saved." : "Reconnect to get a fare. Your draft is saved."}</p>}
       {step === 3 && connected && !submitting && attemptCheck && attemptStatus === "missing" && <p role="status" className="text-sm text-muted-foreground">No booking found yet. Confirm to retry.</p>}
