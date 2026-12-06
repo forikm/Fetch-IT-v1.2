@@ -75,7 +75,7 @@ interface AppState {
   // Login form prefills role so the UI can show a tailored form.
   pendingRole: Role | null;
   pendingMode: AppMode | null;
-  beginService: (mode: AppMode, view: "login" | "signup") => void;
+  beginService: (mode: AppMode | null, view: "login" | "signup") => void;
   pendingBookingId: string | null;
   pendingBookingPresentation: "summary" | "tracking";
   newBookingRequested: boolean;
@@ -109,9 +109,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   newBookingRequested: false,
   bookingsTab: "active",
   setBookingsTab: bookingsTab => set({ bookingsTab }),
-  startBooking: mode => { saveService(null); set({ mode, view: serviceView(mode), newBookingRequested: true, bookingsTab: "active" }); },
+  startBooking: mode => { saveService(null); set({ mode, view: serviceView(mode), pendingMode: null, newBookingRequested: true, bookingsTab: "active" }); },
   clearNewBookingRequest: () => set({ newBookingRequested: false }),
-  openBookingSummary: (id, mode, presentation = "summary") => set({ pendingBookingId: id, pendingBookingPresentation: presentation, bookingsTab: "active", mode, view: serviceView(mode) }),
+  openBookingSummary: (id, mode, presentation = "summary") => set({ pendingBookingId: id, pendingBookingPresentation: presentation, newBookingRequested: false, bookingsTab: "active", mode, view: serviceView(mode) }),
   clearPendingBooking: () => set({ pendingBookingId: null }),
   setView: (v) => set({ view: v }),
   setPendingRole: (r) => set({ pendingRole: r }),
@@ -120,15 +120,18 @@ export const useAppStore = create<AppState>((set, get) => ({
     clearAuthProgress();
     if (u?.role === "CUSTOMER") { setPendingLogout(false); saveOfflineCustomer({ ...u, role: "CUSTOMER" }); }
     else clearOfflineAccount();
-    const selectedMode = get().pendingMode ?? readService();
-    if (u?.role === "CUSTOMER" && !beginOnboarding && !onboardingPending(u.id)) saveService(null);
+    const selectedMode = u?.role === "CUSTOMER" ? get().pendingMode ?? readService() : null;
+    const needsOnboarding = u?.role === "CUSTOMER" && (beginOnboarding || onboardingPending(u.id));
+    if (!needsOnboarding) saveService(null);
     if (u?.role === "CUSTOMER" && beginOnboarding) setOnboardingPending(u.id, true);
     set({
       user: isAllowedRole(u?.role) ? u : null,
       offlineAccess: false,
-      view: u?.role === "CUSTOMER" ? beginOnboarding || onboardingPending(u.id) ? "onboarding" : serviceView(selectedMode) : "landing",
-      mode: u?.role === "CUSTOMER" ? selectedMode : null,
+      view: u?.role === "CUSTOMER" ? needsOnboarding ? "onboarding" : serviceView(selectedMode) : "landing",
+      mode: selectedMode,
       pendingMode: null,
+      newBookingRequested: selectedMode !== null,
+      ...(selectedMode && { bookingsTab: "active" }),
     });
   },
   chooseMode: (m) => {
@@ -158,12 +161,18 @@ export const useAppStore = create<AppState>((set, get) => ({
       const data = (await res.json()) as { user: AuthUser | null };
       if (epoch !== sessionEpoch) return;
       const allowed = isAllowedRole(data.user?.role);
-      if (allowed && data.user) { clearAuthProgress(); saveOfflineCustomer({ ...data.user, role: "CUSTOMER" }); }
-      else clearOfflineAccount();
+      const selectedMode = allowed ? readService() : null;
+      const needsOnboarding = allowed && !!data.user && onboardingPending(data.user.id);
+      if (allowed && data.user) {
+        clearAuthProgress();
+        saveOfflineCustomer({ ...data.user, role: "CUSTOMER" });
+        if (!needsOnboarding) saveService(null);
+      } else clearOfflineAccount();
       set({
         user: allowed ? data.user : null,
-        mode: allowed ? readService() : null,
-        view: allowed && data.user ? onboardingPending(data.user.id) ? "onboarding" : serviceView(readService()) : guestView(get().view, true),
+        mode: selectedMode,
+        view: allowed ? needsOnboarding ? "onboarding" : serviceView(selectedMode) : guestView(get().view, true),
+        ...(allowed && { pendingMode: null, newBookingRequested: selectedMode !== null }),
         bootstrapped: true,
         offlineAccess: false,
       });

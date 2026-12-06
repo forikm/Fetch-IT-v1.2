@@ -1,9 +1,9 @@
 "use client";
 
 import { useCustomerViewHistory } from "@/hooks/use-customer-view-history";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { useAppStore } from "@/lib/store";
+import { useAppStore, type AppMode } from "@/lib/store";
 import { LandingView } from "@/components/fetchit/shared/landing";
 import { FetchItLoadingScreen } from "@/components/fetchit/shared/loading";
 import { setPushAccount } from "@/lib/customer-push";
@@ -19,6 +19,7 @@ const SignupPlaces = dynamic(() => import("@/components/fetchit/shared/signup-pl
 
 export default function Home() {
   const { view, user, bootstrapped, bootstrap, openBookingSummary } = useAppStore();
+  const [landingMode, setLandingMode] = useState<AppMode>(() => useAppStore.getState().pendingMode ?? "delivery");
 
   useCustomerViewHistory(bootstrapped);
 
@@ -64,7 +65,7 @@ export default function Home() {
     return <FetchItLoadingScreen />;
   }
 
-  if (view === "landing") return <LandingView />;
+  if (view === "landing") return <LandingView mode={landingMode} onModeChange={setLandingMode} />;
   if (view === "login") return <AuthView initialMode="login" />;
   if (view === "signup") return <AuthView initialMode="signup" />;
   if (view === "onboarding" && user?.role === "CUSTOMER") return <SignupPlaces key={user.id} />;
@@ -74,5 +75,5 @@ export default function Home() {
       {view === "customer-profile" ? <CustomerProfile /> : view === "mode-select" ? <ModeSelect /> : <CustomerDashboard key={view} bookingType={view === "ride-dashboard" ? "RIDE" : "DELIVERY"} />}
     </CustomerAppShell>;
   }
-  return <LandingView />;
+  return <LandingView mode={landingMode} onModeChange={setLandingMode} />;
 }

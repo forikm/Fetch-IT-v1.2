@@ -69,8 +69,9 @@ export function SignupPlaces() {
     }
     setStoredDraft(null);
     setOnboardingPending(userId, false);
-    const selectedMode = useAppStore.getState().mode;
-    if (selectedMode) useAppStore.getState().chooseMode(selectedMode);
+    const { mode, newBookingRequested, startBooking, chooseMode } = useAppStore.getState();
+    if (mode && newBookingRequested) startBooking(mode);
+    else if (mode) chooseMode(mode);
     else setView("mode-select");
   }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { FetchItLoader } from "@/components/fetchit/shared/loading";
+import landingMotion from "./landing-page.module.css";
 
 // Auth view for the Fetch-It CUSTOMER app.
 // Customers only — riders sign in from the separate Fetch-It Rider app.
@@ -54,6 +55,7 @@ const EMAIL_CODES_ENABLED = process.env.NEXT_PUBLIC_EMAIL_CODE_AUTH === "true";
 export function AuthView({ initialMode }: { initialMode: "login" | "signup" }) {
   const setView = useAppStore((s) => s.setView);
   const setUser = useAppStore((s) => s.setUser);
+  const pendingMode = useAppStore((s) => s.pendingMode);
   const [restoredProgress] = useState(readAuthProgress);
   const [mode, setMode] = useState<"login" | "signup">(initialMode);
 
@@ -426,12 +428,15 @@ export function AuthView({ initialMode }: { initialMode: "login" | "signup" }) {
           <div><h1 className="text-5xl font-semibold leading-[1.08] tracking-[-0.05em]">Rides and deliveries in Pangasinan</h1></div>
           <div className="relative mt-12"><ArrowUpRight className="absolute -right-3 -top-16 h-40 w-40 stroke-[0.7] text-[#183b33]/15" aria-hidden /><div className="relative space-y-3"><div className="flex items-center gap-4 rounded-2xl bg-white/70 p-4"><span className="grid h-12 w-12 place-items-center rounded-xl bg-[#f5e8d9] text-primary"><Package className="h-5 w-5" /></span><p className="text-sm font-semibold">Send a package</p></div><div className="flex items-center gap-4 rounded-2xl bg-white/70 p-4"><span className="grid h-12 w-12 place-items-center rounded-xl bg-[#dce9de]"><Car className="h-5 w-5" /></span><p className="text-sm font-semibold">Book a ride</p></div></div></div>
         </aside>
-        <div className="mx-auto w-full min-w-0 max-w-md">
+        <div className={pendingMode && !resetActive ? `mx-auto w-full min-w-0 max-w-md ${landingMotion.bookingHandoff}` : "mx-auto w-full min-w-0 max-w-md"}>
           <Card className="min-w-0 gap-5 border-0 bg-transparent shadow-none">
             <CardHeader className="min-w-0 px-4 sm:px-6">
               <CardTitle className="text-3xl font-semibold tracking-tight">
                 {resetActive ? "Reset your password" : pendingVerification ? emailVerified ? "Finish setting up your account" : "Verify your email" : mode === "login" ? "Sign in" : "Create your account"}
               </CardTitle>
+              {pendingMode && !resetActive && (
+                <CardDescription>Continue to your {pendingMode} booking.</CardDescription>
+              )}
               {pendingVerification && !emailVerified && !EMAIL_CODES_ENABLED && (
                 <CardDescription className="break-words [overflow-wrap:anywhere]">
                   {verificationSent ? `Open the link sent to ${email || "your inbox"}, then return here.` : `Send a verification link to ${email || "your email address"}.`}

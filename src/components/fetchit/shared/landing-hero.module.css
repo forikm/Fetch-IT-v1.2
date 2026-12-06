@@ -1,4 +1,4 @@
-.root { --ink:#203b38;--orange:#bd4c1d;--muted:#52615a;--ease:cubic-bezier(.2,.7,.2,1) }
+.root { --ink:var(--foreground);--orange:var(--primary);--hero-muted:var(--muted-foreground);--ink-on-orange:#18342e;--ease:cubic-bezier(.2,.7,.2,1) }
 .root * { box-sizing:border-box }
 .root { margin:0;min-height:100vh;padding:0;background:#fffefa;color:var(--ink);font-family:var(--font-geist-sans), sans-serif }
 .root button, .root input { font:inherit }
@@ -9,14 +9,13 @@
 .root svg { display:block }
 .root button svg, .root .trust-check svg, .root .success-icon svg { width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round }
 .root .icon-library { position:absolute;width:0;height:0;overflow:hidden }
-.root button:focus-visible, .root a:focus-visible, .root input:focus-visible { outline:3px solid #258d8c;outline-offset:5px }
+.root button:focus-visible, .root a:focus-visible, .root input:focus-visible { outline:2px solid var(--ink);outline-offset:3px;box-shadow:0 0 0 2px #fffefa }
 .root { position:relative;isolation:isolate;width:100%;min-height:100svh;display:flex;flex-direction:column;background:#fffefa;overflow:hidden }
 .root .orange-field { position:absolute;z-index:-1;width:58%;height:105%;right:-5%;top:-25%;border-radius:38% 0 29% 54% / 58% 0 25% 47%;background:linear-gradient(153deg,#ffa31d 4%,#ff8c2d 55%,#fa7750 100%);transform:rotate(-7deg) }
 .root .header { flex-shrink:0;height:132px;padding:0 6%;display:flex;align-items:center;justify-content:space-between;gap:30px }
 .root .header nav { display:flex;gap:30px;align-items:center }
-.root .nav-link { background:none;padding:10px 0;color:#fff8eb;font-size:12px;font-weight:600;position:relative }
+.root .nav-link { background:none;padding:10px 0;color:var(--ink-on-orange);font-size:12px;font-weight:600;position:relative }
 .root .nav-link.active:after { content:'';position:absolute;height:3px;bottom:1px;left:0;width:16px;border-radius:3px;background:currentColor }
-.root .nav-link:hover { color:var(--ink) }
 .root .nav-link span { padding-left:5px }
 .root .menu-button { display:none }
 .root .hero { flex:1;display:grid;grid-template-columns:1fr 1fr;min-height:575px;padding:8px 6% 25px;position:relative }
@@ -26,11 +25,11 @@
 .root h1 { font-family:var(--font-geist-sans), sans-serif;font-size:clamp(42px,4.9vw,73px);font-weight:800;letter-spacing:-3.8px;line-height:1.1;margin:25px 0 23px }
 .root h1 span { color:var(--orange);position:relative }
 .root h1 span:after { content:'';position:absolute;left:0;bottom:-6px;width:100%;height:8px;border-top:2px solid #ed9f6688;border-radius:50%;transform:rotate(-3deg) }
-.root .intro { font-size:16px;color:var(--muted);line-height:1.7;margin:0 0 26px }
+.root .intro { font-size:16px;color:var(--hero-muted);line-height:1.7;margin:0 0 26px }
 .root .service-picker { display:flex;gap:8px;margin-bottom:26px }
-.root .service { border:1px solid transparent;border-radius:9px;background:none;color:var(--muted);font-size:14px;display:flex;gap:8px;align-items:center;padding:10px 12px;min-height:44px;transition:background .25s,border-color .25s,color .25s }
+.root .service { border:1px solid transparent;border-radius:9px;background:none;color:var(--hero-muted);font-size:14px;display:flex;gap:8px;align-items:center;padding:10px 12px;min-height:44px;transition:background .25s,border-color .25s,color .25s }
 .root .service svg { width:17px;height:17px }
-.root .service.selected { color:#9d451d;background:#fff1df;border-color:#e5b98b }
+.root .service.selected { color:#803715;background:#fff1df;border-color:#a6532a;box-shadow:inset 0 0 0 1px #a6532a }
 .root .service:hover { background:#fff0df }
 .root .hero-actions { display:flex;gap:20px;align-items:center }
 .root .primary-button { background:var(--ink);color:#fff;border-radius:50px;display:flex;justify-content:center;align-items:center;gap:28px;padding:17px 23px;font-size:12px;font-weight:600;box-shadow:0 8px 15px #203b3812;transition:transform .25s,box-shadow .25s,background .25s }
@@ -40,11 +39,11 @@
 .root .primary-button:hover svg { transform:translateX(4px) }
 .root .how-button { display:flex;align-items:center;gap:8px;background:none;color:#52615a;font-size:10px;font-weight:600;padding:10px 0 }
 .root .play-icon { width:24px;height:24px;display:grid;place-items:center;border:1px solid #cdd2c9;border-radius:50%;font-size:7px;padding-left:2px }
-.root .trust-line { display:flex;gap:8px;align-items:center;font-size:13px;line-height:1.5;color:var(--muted);margin-top:24px;max-width:360px }
+.root .trust-line { display:flex;gap:8px;align-items:center;font-size:13px;line-height:1.5;color:var(--hero-muted);margin-top:24px;max-width:360px }
 .root .trust-check { width:16px;height:16px;flex-shrink:0;background:#e9eee5;border-radius:50%;display:grid;place-items:center;color:#52654c }
 .root .trust-check svg { width:10px;height:10px;stroke-width:2.5 }
 .root .hero-art { position:relative;min-width:0;height:545px;align-self:center;perspective:1000px }
-.root .availability { position:absolute;right:18%;top:7px;display:flex;gap:7px;align-items:center;color:#fff9ee;font-size:10px;letter-spacing:.3px }
+.root .availability { position:absolute;right:18%;top:7px;display:flex;gap:7px;align-items:center;color:var(--ink-on-orange);font-size:10px;letter-spacing:.3px }
 .root .availability>span { width:5px;height:5px;border-radius:50%;background:#fff3d6;box-shadow:0 0 0 4px #ffffff15 }
 .root .map-card { position:absolute;width:85%;max-width:436px;right:-1%;top:92px;border:1px solid #ffffff8a;border-radius:21px;background:#fffefb;box-shadow:0 25px 45px -15px #aa55105c;overflow:hidden;animation:fi-landing-float-map 7s ease-in-out infinite;z-index:2 }
 .root .map-header { height:81px;padding:20px 23px;display:flex;align-items:center;justify-content:space-between }
@@ -95,12 +94,12 @@
 .root .hero-copy>:nth-child(4) { animation-delay:.3s }
 .root .hero-copy>:nth-child(5) { animation-delay:.4s }
 .root .hero-copy>:nth-child(6) { animation-delay:.5s }
-@keyframes fi-landing-rise-in { from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)} }
+@keyframes fi-landing-rise-in { from{opacity:.9;transform:translateY(16px)}to{opacity:1;transform:translateY(0)} }
 @keyframes fi-landing-float-map { 0%,100%{transform:translateY(0) rotate(1deg)}50%{transform:translateY(-9px) rotate(0)} }
 @keyframes fi-landing-float-parcel { 0%,100%{transform:translateY(0) rotate(-8deg)}50%{transform:translateY(-13px) rotate(-4deg)} }
 @keyframes fi-landing-float-delivered { 0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(7px) rotate(0)} }
-@keyframes fi-landing-bob { 50%{transform:translateY(-14px)} }
-@keyframes fi-landing-spin-soft { 50%{transform:translateY(-14px) rotate(45deg)} }
+@keyframes fi-landing-bob { 50%{transform:translateY(-6px)} }
+@keyframes fi-landing-spin-soft { 50%{transform:translateY(-6px) rotate(30deg)} }
 @keyframes fi-landing-blink { 50%{opacity:.35} }
 @keyframes fi-landing-pulse { 0%{transform:scale(.75);opacity:.2}100%{transform:scale(1.8);opacity:0} }
 @keyframes fi-landing-draw-route { to{stroke-dashoffset:0} }
@@ -227,12 +226,12 @@
  }
 
 /* Hero styles stay local: authenticated screens retain their existing theme. */
-.root { color-scheme: light; color: #203b38; }
+.root { color-scheme: light; }
 .root .header { position: relative; z-index: 5; }
 .root .landing-logo { color: #203b38; }
 .root .landing-logo span { color: #203b38; }
-.root .landing-logo span span { color: #bd4c1d; }
-.root .explore-link { margin-left: auto; color: #5d6e61; font-size: 11px; }
+.root .landing-logo span span { color: var(--orange); }
+.root .explore-link { margin-left: auto; color: var(--ink-on-orange); font-size: 12px; font-weight: 600; }
 .root .rider-avatar > svg { width: 17px; height: 17px; stroke: currentColor; fill: none; }
 .root .login-link { border: 1px solid currentColor; border-radius: 30px; padding: 10px 20px; }
 .root .hero-copy .intro { font-size: 16px; }
@@ -245,19 +244,17 @@
   .root .primary-button { font-size: 12px; }
   .root .hero-actions { flex-wrap: wrap; }
   .root .service { font-size: 11px; }
-  .root .explore-link { color: #835333; }
 }
 
 /* Preserve the existing landing-page sections in the mobile navigation. */
 .root .secondary-nav-link { display: none; }
-.root .nav-link { color: #203b38; }
-.root .nav-link:hover { color: #38594e; }
 @media (max-width: 1000px) {
-  .root .menu-button { display: grid; gap: 5px; place-content: center; width: 44px; height: 44px; border-radius: 50%; background: #fff0dd; }
+  .root .menu-button { display: grid; gap: 5px; place-content: center; width: 48px; height: 48px; border-radius: 50%; background: #fff0dd; }
   .root .menu-button span { height: 2px; width: 15px; background: var(--ink); }
   .root .header nav { display: none; position: absolute; z-index: 10; top: calc(100% - 12px); right: 7%; background: #fffefa; border: 1px solid #e9e5db; box-shadow: 0 10px 30px #203b381a; border-radius: 14px; padding: 15px 24px; align-items: flex-start; min-width: 170px; }
   .root .header nav.open { display: flex; flex-direction: column; gap: 7px; }
   .root .nav-link { font-size: 12px; }
+  .root .header nav .nav-link { min-height: 48px; }
   .root .secondary-nav-link { display: block; }
 }
 
@@ -310,8 +307,13 @@
 .root .tiny-label, .root .rider-info > span, .root .eta > span,
 .root .parcel-label { color: #52615a; }
 .root .live-pill { color: #465f3b; }
-.root .map-label { fill: #626c5b; }
-.root .availability { color: #203b38; }
+.root .map-label { fill: #3e4c3e; font-size: 10px; letter-spacing: 1px; }
+.root .live-pill { font-size: 10px; }
+.root .live-pill i { background: #446b48; }
+.root .parcel-check, .root .success-icon { color: #3f583b; }
+.root .rider-avatar { color: #405a37; }
+.root .parcel-label { font-size: 10px; }
+.root .rider-info strong, .root .delivered-card strong { font-size: 12px; }
 .root .canvas-footer { color: #52615a; }
 
 @media (max-width: 620px) {
@@ -321,11 +323,11 @@
   .root .hero-copy h1 { font-size: clamp(44px, 12vw, 60px); margin: 16px 0; }
   .root .hero-copy .intro { font-size: 16px; margin-bottom: 18px; }
   .root .eyebrow { font-size: 10px; letter-spacing: 1.3px; }
-  .root .service { font-size: 13px; padding: 10px; }
-  .root .service-picker { margin-bottom: 16px; flex-wrap: wrap; }
+  .root .service { min-height: 48px; justify-content: center; font-size: 13px; padding: 10px; }
+  .root .service-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(100%, 12.5rem); margin-bottom: 16px; }
   .root .primary-button { font-size: 14px; min-height: 48px; padding: 14px 18px; }
   .root .hero-actions { gap: 16px; }
-  .root .how-button { font-size: 13px; }
+  .root .how-button { min-height: 48px; font-size: 13px; }
   .root .trust-line { margin-top: 16px; font-size: 12px; }
   .root .hero-art { height: 350px; margin-top: 24px; }
   .root .orange-field { top: auto; bottom: -35px; height: 400px; }
@@ -335,7 +337,7 @@
   .root .tiny-label { display: none; }
   .root .map-surface { height: 158px; }
   .root .map-footer { height: 44px; padding: 8px 12px; }
-  .root .rider-info strong { font-size: 10px; }
+  .root .rider-info strong { font-size: 11px; }
   .root .rider-info > span { font-size: 9px; }
   .root .eta { display: none; }
   .root .mascot { width: 110px; top: -8px; right: -2%; }
@@ -343,8 +345,51 @@
   .root .parcel-illustration { width: 65px; height: 68px; }
   .root .parcel-halo { width: 62px; height: 62px; top: 18px; }
   .root .parcel-check { width: 24px; height: 24px; right: 5px; top: 5px; }
-  .root .parcel-label { font-size: 7px; }
+  .root .parcel-label { font-size: 9px; }
   .root .delivered-card, .root .availability, .root .canvas-footer > span { display: none; }
   .root .canvas-footer { padding-top: 0; padding-bottom: 20px; }
-  .root .explore-link { font-size: 12px; min-height: 32px; display: flex; align-items: center; }
+  .root .explore-link { min-height: 48px; display: flex; align-items: center; }
+}
+
+/* Keep the existing scene in motion while giving the selected service its own cue. */
+.root .service-preview-text { display: grid; }
+.root .service-preview-text > span { grid-area: 1 / 1; }
+.root .service-preview-text > [aria-hidden="true"] { visibility: hidden; }
+.root .moving-rider :is(.delivery-preview, .ride-preview) {
+  transition: opacity 190ms var(--ease);
+}
+.root .hero-art[data-service="ride"] .moving-rider .delivery-preview,
+.root .hero-art[data-service="delivery"] .moving-rider .ride-preview { opacity: 0; }
+
+.root .service:active,
+.root .menu-button:active,
+.root .how-button:active,
+.root .primary-button:active {
+  transform: translateY(1px) scale(.985);
+  transition-duration: 90ms;
+}
+
+.root .explore-link:is(:hover, :focus-visible),
+.root .nav-link:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@media (max-width: 1000px) {
+  .root .header nav.open {
+    max-height: calc(100svh - 110px);
+    overflow-y: auto;
+    animation: fi-landing-menu-in 200ms var(--ease) both;
+  }
+}
+
+@keyframes fi-landing-menu-in {
+  from { transform: translateY(-6px); }
+  to { transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root :is(.service, .menu-button, .how-button, .primary-button):active,
+  .root .primary-button:hover,
+  .root .primary-button:hover svg { transform: none; }
 }

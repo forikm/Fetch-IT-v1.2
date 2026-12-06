@@ -147,8 +147,12 @@ test("completed sign-in and logout clear signup progress", async () => {
 test("service choice survives sign-in and the signup setup refresh", async () => {
   const store = app(async () => Response.json({ user }));
   store.getState().beginService("ride", "login");
+  store.getState().setView("landing");
+  assert.equal(store.getState().pendingMode, "ride");
+  store.getState().beginService("ride", "login");
   store.getState().setUser(user);
   assert.equal(store.getState().view, "ride-dashboard");
+  assert.equal(store.getState().newBookingRequested, true);
   assert.equal(sessionStorage.getItem("fetchit:pending-service"), null);
   store.getState().beginService("delivery", "signup");
   store.getState().setUser(user, true);
@@ -156,10 +160,22 @@ test("service choice survives sign-in and the signup setup refresh", async () =>
   await reopened.getState().bootstrap();
   assert.equal(reopened.getState().view, "onboarding");
   assert.equal(reopened.getState().mode, "delivery");
+  assert.equal(reopened.getState().newBookingRequested, true);
   onboarding.setOnboardingPending(user.id, false);
-  reopened.getState().chooseMode("delivery");
+  reopened.getState().startBooking("delivery");
   assert.equal(reopened.getState().view, "customer-dashboard");
+  assert.equal(reopened.getState().newBookingRequested, true);
   assert.equal(sessionStorage.getItem("fetchit:pending-service"), null);
+});
+
+test("general sign-in clears unfinished booking intent", () => {
+  const store = app(async () => Response.json({ user }));
+  store.getState().beginService("ride", "login");
+  store.getState().setView("landing");
+  store.getState().beginService(null, "login");
+  store.getState().setUser(user);
+  assert.equal(store.getState().view, "mode-select");
+  assert.equal(store.getState().newBookingRequested, false);
 });
 
 test("starting a booking requests its form once and keeps Bookings distinct from Home/Profile", () => {
