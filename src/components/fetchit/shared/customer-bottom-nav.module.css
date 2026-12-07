@@ -9,12 +9,8 @@
     transition-duration: 240ms;
   }
 
-  .bar button[aria-current="page"] svg {
-    animation: liftNavIcon 230ms ease-out;
+  .bar button,
+  .bar button > span {
+    transition: color 150ms ease-out, background-color 150ms ease-out;
   }
-}
-
-@keyframes liftNavIcon {
-  from { transform: translateY(5px); }
-  to { transform: translateY(0); }
 }

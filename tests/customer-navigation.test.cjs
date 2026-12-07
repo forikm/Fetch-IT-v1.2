@@ -6,7 +6,7 @@ test("browser Back restores customer views and cannot restore a signed-out dashb
   let state = { view: "landing", user: null }, subscriber, onPop, cleanup;
   const history = { state: { fetchitOverlay: "stale-before-reload" }, entries: [], replaceState(value) { this.state = value; }, pushState(value) { this.state = value; this.entries.push(value); } };
   const store = { getState: () => state, subscribe: callback => { subscriber = callback; return () => { subscriber = null; }; } };
-  state.setView = view => { const previous = state; state = { ...state, view }; subscriber?.(state, previous); };
+  state.setView = (view, savedPlacesReturnTo = null) => { const previous = state; state = { ...state, view, savedPlacesReturnTo }; subscriber?.(state, previous); };
   const exports = {};
   new Function("exports", "require", "window", source)(exports, name => name === "react"
     ? { useEffect: effect => { cleanup = effect(); } } : { useAppStore: store },
@@ -23,6 +23,16 @@ test("browser Back restores customer views and cannot restore a signed-out dashb
   assert.equal(state.view, "mode-select");
   state.setView("customer-profile");
   assert.equal(history.state.fetchitView, "customer-profile");
+  const profileEntry = history.state;
+  state.setView("onboarding", "customer-profile");
+  const placesEntry = history.state;
+  assert.equal(placesEntry.fetchitSavedPlacesReturnTo, "customer-profile");
+  onPop({ state: profileEntry });
+  assert.equal(state.view, "customer-profile");
+  assert.equal(state.savedPlacesReturnTo, null);
+  onPop({ state: placesEntry });
+  assert.equal(state.view, "onboarding");
+  assert.equal(state.savedPlacesReturnTo, "customer-profile");
   state.user = null;
   onPop({ state: { fetchitView: "customer-profile" } });
   assert.equal(state.view, "landing");

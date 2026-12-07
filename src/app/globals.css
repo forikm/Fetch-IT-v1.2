@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "./customer-service-themes.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -46,14 +47,18 @@
 :root {
   --radius: 1rem;
   /* Fetch-It amber/orange palette — logistics brand */
-  --background: #f8f7f2;
+  --customer-background-target: #f8f7f2;
+  --customer-background: var(--customer-background-target);
+  --customer-card: #ffffff;
+  --customer-primary: #bd4c1d;
+  --background: var(--customer-background);
   --foreground: #183b33;
-  --card: oklch(1 0 0);
+  --card: var(--customer-card);
   --card-foreground: #183b33;
   --popover: oklch(1 0 0);
   --popover-foreground: #183b33;
   /* Primary: warm amber/orange */
-  --primary: #bd4c1d;
+  --primary: var(--customer-primary);
   --primary-foreground: oklch(0.99 0.005 90);
   --secondary: #e7eee7;
   --secondary-foreground: #24483c;
@@ -65,7 +70,7 @@
   --success: oklch(0.6 0.18 145);
   --border: #dfe4da;
   --input: #748178;
-  --ring: #bd4c1d;
+  --ring: var(--customer-primary);
   --chart-1: oklch(0.65 0.19 50);
   --chart-2: oklch(0.7 0.15 145);
   --chart-3: oklch(0.62 0.13 250);
@@ -82,38 +87,37 @@
 }
 
 .dark {
-  --background: oklch(0.18 0.015 60);
-  --foreground: oklch(0.96 0.01 90);
-  --card: oklch(0.22 0.02 60);
-  --card-foreground: oklch(0.96 0.01 90);
-  --popover: oklch(0.22 0.02 60);
-  --popover-foreground: oklch(0.96 0.01 90);
-  --primary: oklch(0.72 0.18 55);
-  --primary-foreground: oklch(0.18 0.02 60);
-  --secondary: oklch(0.28 0.02 60);
-  --secondary-foreground: oklch(0.96 0.01 90);
-  --muted: oklch(0.28 0.02 60);
-  --muted-foreground: oklch(0.72 0.02 80);
-  --accent: oklch(0.35 0.05 60);
-  --accent-foreground: oklch(0.96 0.01 90);
+  --customer-background-target: #191d24;
+  --customer-card: #232a34;
+  --customer-primary: #ffae78;
+  --foreground: #f0f3f7;
+  --card-foreground: var(--foreground);
+  --popover: #2b333f;
+  --popover-foreground: var(--foreground);
+  --primary-foreground: #2a1b13;
+  --secondary: #2c3542;
+  --secondary-foreground: var(--foreground);
+  --muted: #29313d;
+  --muted-foreground: #b1bdca;
+  --accent: #343f4d;
+  --accent-foreground: var(--foreground);
   --destructive: oklch(0.704 0.191 22.216);
   --success: oklch(0.7 0.18 145);
-  --border: oklch(1 0 0 / 12%);
-  --input: #7f9183;
-  --ring: oklch(0.72 0.18 55);
+  --border: #3b4655;
+  --input: #7e8b9b;
   --chart-1: oklch(0.7 0.18 55);
   --chart-2: oklch(0.7 0.15 145);
   --chart-3: oklch(0.62 0.13 250);
   --chart-4: oklch(0.8 0.16 90);
   --chart-5: oklch(0.65 0.21 320);
-  --sidebar: oklch(0.22 0.02 60);
-  --sidebar-foreground: oklch(0.96 0.01 90);
-  --sidebar-primary: oklch(0.72 0.18 55);
-  --sidebar-primary-foreground: oklch(0.18 0.02 60);
-  --sidebar-accent: oklch(0.35 0.05 60);
-  --sidebar-accent-foreground: oklch(0.96 0.01 90);
-  --sidebar-border: oklch(1 0 0 / 12%);
-  --sidebar-ring: oklch(0.72 0.18 55);
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
 }
 
 /* Service accents stay local; shared surfaces and actions use the app palette. */
@@ -128,13 +132,13 @@ body:has([data-booking-service="ride"]) {
 }
 
 .dark body:has([data-booking-service="delivery"]) {
-  --service-surface: #38271f;
-  --service-border: #604231;
+  --service-surface: #303139;
+  --service-border: #53413a;
 }
 
 .dark body:has([data-booking-service="ride"]) {
-  --service-surface: #1c3d2d;
-  --service-border: #3b604b;
+  --service-surface: #253730;
+  --service-border: #415b4d;
 }
 
 @layer base {
@@ -236,6 +240,9 @@ body:has([data-connection-banner]) { --connection-height: calc(3.5rem + env(safe
 [data-customer-header] { top: var(--connection-height); }
 summary { min-block-size: 3rem; align-content: center; }
 [data-customer-workspace] { font-size: 1rem; line-height: 1.5; }
+.dark body:has([data-customer-workspace]) [data-slot="dialog-content"]:not(.mobile-fullscreen-dialog) {
+  background-color: var(--popover);
+}
 
 /* Customer controls: outlined actions, inset fields and solid cards have distinct jobs.
    The body scope also covers Radix dialogs portaled outside the workspace. */

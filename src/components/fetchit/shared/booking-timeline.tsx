@@ -9,9 +9,9 @@ export function BookingTimeline({ status, type, scheduled = false, compact = fal
       {progress.stages.map((label, index) => {
         const complete = index < progress.current || status === "DELIVERED";
         const active = index === progress.current;
-        return <li key={label} aria-current={active ? "step" : undefined} className={`relative flex min-w-0 items-center gap-2 py-2 sm:py-0 ${active || complete ? "font-medium text-primary" : "text-muted-foreground"}`}>
+        return <li key={label} aria-current={active ? "step" : undefined} className={`relative flex min-w-0 items-center gap-2 py-2 sm:py-0 ${active || complete ? "service-ink font-medium" : "text-muted-foreground"}`}>
           {index < progress.stages.length - 1 && <span aria-hidden="true" className="absolute left-3 top-8 bottom-[-0.5rem] border-l border-border sm:hidden" />}
-          <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full ${active || complete ? "bg-primary/15" : "bg-muted"}`}>
+          <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full ${active || complete ? "service-surface border" : "bg-muted"}`}>
             {complete ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Circle className="h-3 w-3" aria-hidden="true" />}
           </span>
           <span>{label}</span>
@@ -19,7 +19,7 @@ export function BookingTimeline({ status, type, scheduled = false, compact = fal
         </li>;
       })}
     </ol>;
-  return <section aria-label={`${type === "RIDE" ? "Ride" : "Delivery"} progress`} className="space-y-3">
+  return <section data-service-kind={type} aria-label={`${type === "RIDE" ? "Ride" : "Delivery"} progress`} className="space-y-3">
     {!hideStatus && <div role="status" aria-live="polite" aria-atomic="true" className="space-y-1">
       <p className={`text-sm font-medium ${status === "CANCELLED" ? "text-destructive" : "text-foreground"}`}>{progress.label}</p>
       <p className="text-sm leading-relaxed text-muted-foreground">{progress.message}</p>

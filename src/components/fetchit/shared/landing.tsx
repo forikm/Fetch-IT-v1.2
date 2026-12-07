@@ -86,7 +86,7 @@ export function LandingView({ mode, onModeChange }: { mode: AppMode; onModeChang
           onBook={book}
           onSignIn={signIn}
           onSignUp={(service) => beginService(service, "signup")}
-          onSetupPlaces={() => user ? setView("onboarding") : beginService(null, "signup")}
+          onSetupPlaces={() => user ? useAppStore.getState().openSavedPlaces() : beginService(null, "signup")}
         />
         <div className="border-y border-foreground/5 bg-card/50">
           <div className="mx-auto grid max-w-7xl grid-cols-2 gap-5 px-4 py-6 text-xs font-medium text-muted-foreground sm:grid-cols-4 sm:px-6 sm:text-sm lg:px-8">

@@ -28,16 +28,18 @@ export async function PATCH(request: NextRequest) {
     const session = await requireCustomer();
     const body = await request.json().catch(() => null);
     const validIds = (ids: unknown) => Array.isArray(ids) && ids.length <= 100 && ids.every(id => typeof id === "string" && id.length > 0 && id.length <= 100);
+    const dismissAll = body?.action === "dismissAll";
+    const hasSelection = body?.category !== undefined || body?.ids !== undefined || body?.supportIds !== undefined;
     if (!body || typeof body !== "object" || Array.isArray(body) ||
-      (body.action !== undefined && !["read", "dismiss"].includes(body.action)) ||
+      (body.action !== undefined && !["read", "dismiss", "dismissAll"].includes(body.action)) ||
       (body.category !== undefined && !categories.includes(body.category)) ||
       (body.ids !== undefined && !validIds(body.ids)) || (body.supportIds !== undefined && !validIds(body.supportIds)) ||
-      (body.category === undefined && body.ids === undefined && body.supportIds === undefined) ||
+      (dismissAll ? hasSelection || body.before === undefined : !hasSelection) ||
       (body.action === "dismiss" && body.category !== undefined)) throw new CustomerError("Choose valid notifications.", 400);
     const before = body.before === undefined ? new Date() : new Date(body.before);
     if ((body.before !== undefined && typeof body.before !== "string") || !Number.isFinite(before.getTime())) throw new CustomerError("Choose valid notifications.", 400);
     await updateCustomerInbox(db, session.uid, { ids: body.ids, supportIds: body.supportIds, category: body.category as Category | undefined,
-      before: new Date(Math.min(before.getTime(), Date.now())), dismiss: body.action === "dismiss" });
+      before: new Date(Math.min(before.getTime(), Date.now())), dismiss: dismissAll || body.action === "dismiss", ...(dismissAll && { all: true }) });
     return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) { return customerErrorResponse(error); }
 }

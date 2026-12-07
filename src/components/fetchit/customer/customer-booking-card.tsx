@@ -31,7 +31,7 @@ export function CustomerBookingCard({ booking, readOnly, onTrack, onRefresh, onR
   const delivered = booking.status === "DELIVERED";
   const openRide = ride && !!booking.rider && ["ACCEPTED", "PICKED_UP", "IN_TRANSIT"].includes(booking.status);
 
-  return <Card className={`min-w-0 border hover:shadow-md transition flex flex-col ${openRide ? "cursor-pointer" : ""}`} onClick={openRide ? event => {
+  return <Card data-service-kind={booking.type} className={`service-surface min-w-0 border hover:shadow-md transition flex flex-col ${openRide ? "cursor-pointer" : ""}`} onClick={openRide ? event => {
     if ((event.target as HTMLElement).closest("button, a, input, select, textarea, summary, details, [role='dialog']")) return;
     onTrack();
   } : undefined}>
@@ -39,7 +39,7 @@ export function CustomerBookingCard({ booking, readOnly, onTrack, onRefresh, onR
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-mono text-sm text-muted-foreground">{booking.refCode}</span>
+            <span className="service-ink font-mono text-sm">{booking.refCode}</span>
             <StatusBadge status={booking.status} type={booking.type} confirmations={booking} />
           </div>
           <CardTitle className="text-base mt-1.5 [overflow-wrap:anywhere]">{openRide ? <button type="button" onClick={onTrack} aria-label={`View rider profile and map for ${booking.refCode}`} className="min-h-12 min-w-12 rounded text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring">{booking.dropoffLabel}</button> : booking.dropoffLabel}</CardTitle>
@@ -47,7 +47,7 @@ export function CustomerBookingCard({ booking, readOnly, onTrack, onRefresh, onR
             <MapPin className="h-3.5 w-3.5 shrink-0" /><span className="min-w-0 [overflow-wrap:anywhere]">from {booking.pickupLabel}</span>
           </CardDescription>
         </div>
-        <div className="grid place-items-center h-10 w-10 rounded-lg bg-primary/10 text-primary shrink-0">{vehicleIcon}</div>
+        <div className="grid place-items-center h-10 w-10 rounded-lg border service-surface service-ink shrink-0">{vehicleIcon}</div>
       </div>
     </CardHeader>
     <CardContent className="min-w-0 space-y-3 flex-1">
@@ -60,7 +60,7 @@ export function CustomerBookingCard({ booking, readOnly, onTrack, onRefresh, onR
       </div>
 
       {booking.rider && <div className="flex items-center gap-3 rounded-lg border bg-muted/30 p-3">
-        <div className="grid place-items-center h-9 w-9 rounded-full bg-primary/15 text-primary shrink-0"><Truck className="h-4 w-4" /></div>
+        <div className="grid place-items-center h-9 w-9 rounded-full border service-surface service-ink shrink-0"><Truck className="h-4 w-4" /></div>
         <div className="flex-1 min-w-0">
           <RiderProfile bookingId={booking.id} {...booking.rider} type={booking.type} />
           <p className="text-xs text-muted-foreground truncate">{booking.rider.vehiclePlate || "Plate not set"}</p>
@@ -71,10 +71,10 @@ export function CustomerBookingCard({ booking, readOnly, onTrack, onRefresh, onR
       <BookingWaitStatus key={booking.id} booking={booking} updatesPaused={updatesPaused || readOnly} readOnly={readOnly} onCancelled={onRefresh} onUpdated={onUpdated} />
       <BookingTimeline compact status={booking.status} type={booking.type} confirmations={booking} scheduled={scheduled} hideStatus={isAwaitingAcceptance(booking.status)} />
       <div className="flex flex-wrap gap-2 pt-1">
-        {booking.status !== "CANCELLED" && !readOnly && !(delivered && !ride) && <Button size="sm" className="flex-1" onClick={onTrack}><Navigation className="h-3.5 w-3.5" />{delivered ? "View ride details" : isAwaitingAcceptance(booking.status) ? "View booking" : ride ? "Track ride" : "Track delivery"}</Button>}
+        {booking.status !== "CANCELLED" && !readOnly && !(delivered && !ride) && <Button size="sm" className="service-primary flex-1" onClick={onTrack}><Navigation className="h-3.5 w-3.5" />{delivered ? "View ride details" : isAwaitingAcceptance(booking.status) ? "View booking" : ride ? "Track ride" : "Track delivery"}</Button>}
         {canCancel && !isAwaitingAcceptance(booking.status) && <CancelBooking bookingId={booking.id} readOnly={readOnly} onCancelled={onRefresh} />}
         {finished && <Button size="sm" variant="outline" onClick={onRepeat}>Book again</Button>}
-        {delivered && !ride && !readOnly && <Button size="sm" variant="outline" className="flex-1" onClick={onTrack}><ShieldCheck className="h-3.5 w-3.5" />View proof</Button>}
+        {delivered && !ride && !readOnly && <Button size="sm" variant="outline" className="service-ink flex-1" onClick={onTrack}><ShieldCheck className="h-3.5 w-3.5" />View proof</Button>}
       </div>
       <details className="border-t pt-2"><summary className="min-h-12 cursor-pointer py-3 text-sm font-medium">{customerPaymentVisible(booking.type, booking.status, booking.customerDropoffConfirmedAt) ? "Payment & booking help" : "Booking help"}</summary><BookingActions booking={booking} readOnly={readOnly} /></details>
     </CardContent>

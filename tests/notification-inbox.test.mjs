@@ -21,7 +21,7 @@ function harness(options = {}) {
   const states = [], refs = [], requests = [], opened = [];
   let index = 0, refIndex = 0, poll, nextGet;
   let legacy = options.legacy ?? [];
-  const page = { items: ["DELIVERY", "RIDE", "SUPPORT"].map((category, i) => ({ id: `notice-${i}`, category, title: `${category} update`, body: "Details", bookingId: category === "SUPPORT" ? null : `booking-${i}`, ticketId: category === "SUPPORT" ? "ticket1" : null, read: false, createdAt: "2026-10-17T12:00:00Z" })), unread: { DELIVERY: 1, RIDE: 1, SUPPORT: 1 } };
+  const page = { asOf: "2026-10-17T12:01:00Z", items: ["DELIVERY", "RIDE", "SUPPORT"].map((category, i) => ({ id: `notice-${i}`, category, title: `${category} update`, body: "Details", bookingId: category === "SUPPORT" ? null : `booking-${i}`, ticketId: category === "SUPPORT" ? "ticket1" : null, read: false, createdAt: "2026-10-17T12:00:00Z" })), unread: { DELIVERY: 1, RIDE: 1, SUPPORT: 1 } };
   const inboxModule = load("../src/components/fetchit/shared/notification-inbox.tsx", {
     react: { useEffect() {}, useRef: value => refs[refIndex++] ??= { current: value }, useState(value) { const slot = index++; if (!(slot in states)) states[slot] = value; return [states[slot], value => states[slot] = typeof value === "function" ? value(states[slot]) : value]; } },
     "@/lib/store": { useAppStore: selector => selector({ user: { id: "customer1" } }) },
@@ -37,7 +37,7 @@ function harness(options = {}) {
       if (options.method === "PATCH") {
         if (patch) await patch();
         const selection = JSON.parse(options.body);
-        for (const item of page.items) if (selection.category === item.category || selection.ids?.includes(item.id)) { item.read = true; if (selection.action === "dismiss") item.dismissed = true; }
+        for (const item of page.items) if (selection.action === "dismissAll" || selection.category === item.category || selection.ids?.includes(item.id)) { item.read = true; if (selection.action !== "read") item.dismissed = true; }
         for (const category of Object.keys(page.unread)) page.unread[category] = page.items.filter(item => item.category === category && !item.read && !item.dismissed).length;
         return { json: async () => ({ ok: true }) };
       }
@@ -143,6 +143,19 @@ test("failed dismissal restores the notification", async () => {
   const h = harness({ patch: async () => { throw Error("Could not save"); } }); await h.poll();
   nodes(panel(h)).find(node => node.props?.title === "Dismiss notification").props.onClick(); await flush();
   assert(nodes(panel(h)).some(node => node.props?.title === "Dismiss notification"));
+});
+
+test("Dismiss all clears every tab and restores the inbox on failure", async () => {
+  const save = deferred(), h = harness({ patch: () => save.promise }); await h.poll();
+  const confirmation = h.render().filter(node => node.type === "Dialog").at(-1);
+  assert.equal(confirmation.props.open, false);
+  assert.equal(h.requests.filter(request => request.method === "PATCH").length, 0);
+  nodes(confirmation).find(node => node.type === "Button" && node.props.variant === "destructive").props.onClick();
+  assert.equal(h.render().filter(node => node.type === "TabsTrigger" && /unread/.test(node.props["aria-label"])).length, 0);
+  assert.equal(h.render().filter(node => node.props?.title === "Dismiss notification").length, 0);
+  assert.deepEqual(JSON.parse(h.requests.find(request => request.method === "PATCH").body), { action: "dismissAll", before: "2026-10-17T12:01:00Z" });
+  save.reject(Error("Save unavailable")); await flush();
+  assert.equal(h.render().filter(node => node.props?.title === "Dismiss notification").length, 3);
 });
 
 test("dismissed sources suppress old booking and support duplicates", () => {

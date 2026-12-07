@@ -26,11 +26,19 @@ test('notification changes use the signed-in owner and retain an explicit snapsh
   assert.equal(h.calls[0].selection.dismiss, true);
   assert.equal(h.calls[0].selection.before.toISOString(), before);
 });
-test('read and legacy-support actions remain supported while invalid and bulk-dismiss selectors are rejected', async () => {
+test('read and legacy-support actions remain supported while invalid selectors are rejected', async () => {
   const h = harness();
   for (const body of [{ category: 'RIDE' }, { action: 'read', supportIds: ['message'] }]) assert.equal((await h.patch(body)).status, 200);
-  for (const body of [null, [], {}, { action: 'delete', ids: ['n'] }, { action: 'dismiss', category: 'RIDE' }, { ids: [''] }, { ids: Array(101).fill('n') }, { supportIds: [123] }, { category: 'OTHER' }, { ids: ['n'], before: 'not-a-date' }]) {
+  for (const body of [null, [], {}, { action: 'delete', ids: ['n'] }, { action: 'dismiss', category: 'RIDE' }, { action: 'dismissAll' }, { action: 'dismissAll', category: 'RIDE', before: '2026-01-01' }, { ids: [''] }, { ids: Array(101).fill('n') }, { supportIds: [123] }, { category: 'OTHER' }, { ids: ['n'], before: 'not-a-date' }]) {
     assert.equal((await h.patch(body)).status, 400);
   }
   assert.equal(h.calls.length, 2);
+});
+test('bulk dismissal applies to the signed-in inbox through the supplied cutoff', async () => {
+  const h = harness(), before = '2026-01-01T12:00:00.000Z';
+  assert.equal((await h.patch({ action: 'dismissAll', before, customerId: 'forged-owner' })).status, 200);
+  assert.equal(h.calls[0].owner, 'signed-in-owner');
+  assert.equal(h.calls[0].selection.all, true);
+  assert.equal(h.calls[0].selection.dismiss, true);
+  assert.equal(h.calls[0].selection.before.toISOString(), before);
 });

@@ -10,6 +10,7 @@ import { readSnapshot } from "@/lib/offline-data";
 import { useAppStore, type AppMode } from "@/lib/store";
 import { RewardsStore } from "./rewards-store";
 import styles from "./rewards.module.css";
+import motionStyles from "./customer-shell.module.css";
 
 type BookingCounts = { active: number; completed: number };
 type BookingOverview = Record<"RIDE" | "DELIVERY", BookingCounts>;
@@ -60,8 +61,8 @@ export function CustomerHome() {
               <h2 id="active-bookings-title" className="text-sm font-medium text-muted-foreground">Active bookings</h2>
               <p className="mt-1 text-4xl font-semibold leading-none tracking-tight tabular-nums" aria-live="polite">{formatCount(activeTotal)}</p>
             </div>
-            <Button type="button" className="h-11 shadow-none" onClick={() => openBookings(activeService)}>
-              View bookings <ArrowRight aria-hidden="true" className="hidden size-4 min-[360px]:block" />
+            <Button type="button" className={`${motionStyles.action} h-11 shadow-none`} onClick={() => openBookings(activeService)}>
+              View bookings <ArrowRight data-customer-action-arrow aria-hidden="true" className="hidden size-4 min-[360px]:block" />
             </Button>
           </div>
           <table className="mt-6 w-full text-sm">
@@ -75,9 +76,9 @@ export function CustomerHome() {
             </thead>
             <tbody className="divide-y border-t tabular-nums">
               {SERVICES.map(({ type, mode, title }) => (
-                <tr key={type}>
+                <tr key={type} data-service-kind={type}>
                   <th scope="row" className="pr-2 text-left font-medium">
-                    <button type="button" aria-label={`View ${title.toLowerCase()}`} onClick={() => openBookings(mode)} className="inline-flex min-h-11 items-center rounded-sm underline decoration-border underline-offset-4 transition-colors hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{title}</button>
+                    <button type="button" aria-label={`View ${title.toLowerCase()}`} onClick={() => openBookings(mode)} className="service-ink inline-flex min-h-11 items-center rounded-sm underline decoration-border underline-offset-4 transition-colors hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">{title}</button>
                   </th>
                   <td className="pl-2 text-right font-medium">{formatCount(overview?.[type]?.active)}</td>
                   <td className="pl-2 text-right">{formatCount(overview?.[type]?.completed)}</td>

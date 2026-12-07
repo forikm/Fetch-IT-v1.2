@@ -35,42 +35,14 @@
   }
 
   .dialog {
-    --background: #f8f7f2;
-    --foreground: #183b33;
-    --card: #fffefa;
-    --muted: #eeefe8;
-    --muted-foreground: #526459;
-    --border: #dfe4da;
-    --input: #d7dfd4;
-    --primary: #bd4c1d;
-    --primary-foreground: #fffefa;
-    --ring: #bd4c1d;
-    --booking-sheet: #fffefa;
-    --booking-address-icon: #f4e8d8;
-    --booking-complete: #e6eee4;
-    --booking-disabled: #e3e7dd;
-    --booking-map-surface: #e8ebde;
+    --booking-sheet: var(--card);
+    --booking-address-icon: var(--accent);
+    --booking-complete: var(--secondary);
+    --booking-disabled: var(--muted);
+    --booking-map-surface: var(--background);
     gap: 0;
     animation: none;
     color: var(--foreground);
-  }
-
-  :global(.dark) .dialog {
-    --background: #10251e;
-    --foreground: #e6f1e9;
-    --card: #172f26;
-    --muted: #20392e;
-    --muted-foreground: #afc5b7;
-    --border: #345444;
-    --input: #3b5e4d;
-    --primary: #f0a372;
-    --primary-foreground: #172f26;
-    --ring: #f0a372;
-    --booking-sheet: #172f26;
-    --booking-address-icon: #473628;
-    --booking-complete: #244638;
-    --booking-disabled: #31483d;
-    --booking-map-surface: #172f26;
   }
 
   .header {
@@ -353,9 +325,19 @@
   .dialog[data-state="closed"] {
     animation: closeBooking 260ms cubic-bezier(0.45, 0, 0.65, 1) both;
   }
+}
 
+@media (prefers-reduced-motion: no-preference) {
   .results {
     animation: showBookingResults 230ms cubic-bezier(0.22, 0.8, 0.25, 1);
+  }
+
+  .stepNumber {
+    transition: background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out;
+  }
+
+  .stepNumber[data-step-state="current"] {
+    animation: settleBookingStep 180ms ease-out;
   }
 }
 
@@ -370,6 +352,11 @@
 }
 
 @keyframes showBookingResults {
-  from { opacity: 0.72; transform: translateY(8px); }
+  from { opacity: 0.9; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes settleBookingStep {
+  from { scale: 0.92; }
+  to { scale: 1; }
 }

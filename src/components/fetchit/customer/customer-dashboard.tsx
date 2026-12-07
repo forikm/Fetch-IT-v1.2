@@ -36,7 +36,7 @@ import type { FareBreakdown } from "@/lib/fare";
 import { useServiceArea } from "@/hooks/use-service-area";
 import { FetchItLoader } from "@/components/fetchit/shared/loading";
 import { pickupScheduleIso, pickupScheduleInput, formatPickupSchedule } from "@/lib/pickup-schedule";
-import type { RoadPoint } from "@/lib/road-route";
+import { RIDE_ROUTE_COLOR, type RoadPoint } from "@/lib/road-route";
 
 // Customer dashboard — bookings list, booking form, live tracking modal.
 // All client-side; view state lives in this component.
@@ -519,7 +519,7 @@ type AttemptCheck = { key: string; status: "checking" | "missing" | "unavailable
 
 // ------------------------------ Booking form ------------------------------
 const MOBILE_BOOKING_QUERY = "(width < 40rem)";
-const MOBILE_BOOKING_SHEET_REVEAL = "motion-safe:max-sm:animate-in motion-safe:max-sm:slide-in-from-bottom-8 motion-safe:max-sm:duration-300 motion-safe:max-sm:ease-out";
+const MOBILE_BOOKING_SHEET_REVEAL = "motion-safe:max-sm:animate-in motion-safe:max-sm:slide-in-from-bottom-2 motion-safe:max-sm:duration-200 motion-safe:max-sm:ease-out";
 
 function subscribeToMobileBooking(onChange: () => void) {
   const media = window.matchMedia(MOBILE_BOOKING_QUERY);
@@ -1158,6 +1158,7 @@ function BookingForm({
             restrictToServiceArea
             animatePin={mobileBooking}
             routePreview={routePreview}
+            routeColor={isRide ? RIDE_ROUTE_COLOR : undefined}
             roadPath={hasRoad ? roadPath : undefined}
             roadStatus={routePreview && !hasRoad ? roadStatus : undefined}
             previewDropoffAddress={step === 1}
@@ -1535,12 +1536,12 @@ function TrackingView({
       {!isDelivered && !isAwaitingAcceptance(status) && <BookingTimeline compact showStages={false} status={status} type="DELIVERY" />}
       {/* Proof of delivery */}
       {isDelivered && (
-        <Card className="border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-50">
+        <Card data-service-kind="delivery" className="service-surface">
           <CardHeader className="pb-3">
             <CardTitle className="text-base flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-emerald-700 dark:text-emerald-300" /> Proof of delivery
+              <ShieldCheck className="service-ink size-5" /> Proof of delivery
             </CardTitle>
-            <CardDescription className="text-emerald-800 dark:text-emerald-200">
+            <CardDescription>
               Delivery confirmed at drop-off.
             </CardDescription>
           </CardHeader>
@@ -1557,7 +1558,7 @@ function TrackingView({
                 onClick={() => setPhotoOpen(true)}
                 label="View delivery photo"
                 icon={<Camera className="h-4 w-4" />}
-              /> : <p className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-white/60 p-3 text-sm dark:border-emerald-800 dark:bg-emerald-950">No photo recorded for this delivery.</p>}
+              /> : <p className="flex items-center gap-2 rounded-lg border bg-card p-3 text-sm text-muted-foreground">No photo recorded for this delivery.</p>}
             </div>
             {sigProof?.signatureSvg && (
               <div>
@@ -1611,8 +1612,8 @@ function ProofChip({
       aria-label={onClick ? "View delivery photo" : undefined}
       className={cn(
         "rounded-lg border p-2 flex flex-col items-center gap-1 text-xs",
-        onClick && "cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring hover:bg-emerald-200 dark:hover:bg-emerald-900",
-        ok ? "bg-emerald-100 border-emerald-300 text-emerald-900 dark:bg-emerald-950 dark:border-emerald-800 dark:text-emerald-100" : "bg-card border-border text-muted-foreground",
+        onClick && "cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors",
+        ok ? "service-surface service-ink" : "bg-card border-border text-muted-foreground",
       )}
     >
       {icon}

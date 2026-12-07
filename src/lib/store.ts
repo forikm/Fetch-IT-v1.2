@@ -69,6 +69,7 @@ interface AppState {
   offlineAccess: boolean;
   // Top-level navigation; dashboards handle their own sub-views internally.
   view: AppView;
+  savedPlacesReturnTo: AppView | null;
   // Product the customer picked on the mode-select screen ("delivery" or
   // "ride"). Remembered so returning to the hub highlights the last choice.
   mode: AppMode | null;
@@ -85,7 +86,8 @@ interface AppState {
   clearNewBookingRequest: () => void;
   openBookingSummary: (id: string, mode: AppMode, presentation?: "summary" | "tracking") => void;
   clearPendingBooking: () => void;
-  setView: (v: AppView) => void;
+  setView: (view: AppView, savedPlacesReturnTo?: AppView | null) => void;
+  openSavedPlaces: () => void;
   setPendingRole: (r: Role | null) => void;
   setUser: (u: AuthUser | null, beginOnboarding?: boolean) => void;
   chooseMode: (m: AppMode) => void;
@@ -100,6 +102,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   bootstrapped: false,
   offlineAccess: false,
   view: "landing",
+  savedPlacesReturnTo: null,
   mode: null,
   pendingRole: null,
   pendingMode: readService(),
@@ -113,7 +116,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   clearNewBookingRequest: () => set({ newBookingRequested: false }),
   openBookingSummary: (id, mode, presentation = "summary") => set({ pendingBookingId: id, pendingBookingPresentation: presentation, newBookingRequested: false, bookingsTab: "active", mode, view: serviceView(mode) }),
   clearPendingBooking: () => set({ pendingBookingId: null }),
-  setView: (v) => set({ view: v }),
+  setView: (view, savedPlacesReturnTo = null) => set({ view, savedPlacesReturnTo }),
+  openSavedPlaces: () => {
+    const { view, user } = get();
+    if (user?.role === "CUSTOMER" && view !== "onboarding") set({ view: "onboarding", savedPlacesReturnTo: view });
+  },
   setPendingRole: (r) => set({ pendingRole: r }),
   setUser: (u, beginOnboarding = false) => {
     sessionEpoch++;
@@ -127,6 +134,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({
       user: isAllowedRole(u?.role) ? u : null,
       offlineAccess: false,
+      savedPlacesReturnTo: null,
       view: u?.role === "CUSTOMER" ? needsOnboarding ? "onboarding" : serviceView(selectedMode) : "landing",
       mode: selectedMode,
       pendingMode: null,
@@ -194,7 +202,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     clearAuthProgress();
     clearOfflineAccount(get().user?.id);
     setPendingLogout(true);
-    set({ user: null, offlineAccess: false, view: "landing", pendingRole: null, pendingBookingId: null, newBookingRequested: false, mode: null, pendingMode: null });
+    set({ user: null, offlineAccess: false, view: "landing", savedPlacesReturnTo: null, pendingRole: null, pendingBookingId: null, newBookingRequested: false, mode: null, pendingMode: null });
     try {
       const response = await fetch("/api/auth/logout", { method: "POST" });
       if (response.ok) setPendingLogout(false);
@@ -220,7 +228,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const res = await fetch("/api/auth/me", { cache: "no-store" });
     if (epoch !== sessionEpoch) return;
     if (!res.ok) {
-      if (res.status === 401 || res.status === 403) { clearOfflineAccount(get().user?.id); set({ user: null, view: guestView(get().view), offlineAccess: false }); }
+      if (res.status === 401 || res.status === 403) { clearOfflineAccount(get().user?.id); set({ user: null, view: guestView(get().view), savedPlacesReturnTo: null, offlineAccess: false }); }
       return;
     }
     const data = (await res.json()) as { user: AuthUser | null };
@@ -229,7 +237,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const previousId = get().user?.id;
       clearAuthProgress();
       saveOfflineCustomer({ ...data.user, role: "CUSTOMER" });
-      set({ user: data.user, offlineAccess: false, ...(previousId !== data.user.id ? { view: "mode-select" as AppView, mode: null } : {}) });
-    } else { clearOfflineAccount(get().user?.id); set({ user: null, view: guestView(get().view), offlineAccess: false }); }
+      set({ user: data.user, offlineAccess: false, ...(previousId !== data.user.id ? { view: "mode-select" as AppView, savedPlacesReturnTo: null, mode: null } : {}) });
+    } else { clearOfflineAccount(get().user?.id); set({ user: null, view: guestView(get().view), savedPlacesReturnTo: null, offlineAccess: false }); }
   },
 }));

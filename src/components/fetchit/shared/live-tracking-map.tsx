@@ -20,6 +20,7 @@ export function LiveTrackingMap({
   preview = false,
   showLiveStatus = true,
   vehicleClass = 'SEDAN',
+  routeColor,
   className = "h-full w-full",
 }: {
   pickup: Point;
@@ -29,6 +30,7 @@ export function LiveTrackingMap({
   preview?: boolean;
   showLiveStatus?: boolean;
   vehicleClass?: string;
+  routeColor?: string;
   className?: string;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -107,7 +109,7 @@ export function LiveTrackingMap({
     // Pickup/drop-off belong to one booking and do not change while mounted.
   }, [pickup.lat, pickup.lng, dropoff.lat, dropoff.lng, attempt, preview]);
 
-  const road = useRoadRoute(mapRef, ready, pickup, dropoff, [rider, customer], mapVersion, vehicleClass, manuallyPanned);
+  const road = useRoadRoute(mapRef, ready, pickup, dropoff, [rider, customer], mapVersion, vehicleClass, manuallyPanned, routeColor);
 
   function recenterMap() {
     const map = mapRef.current;

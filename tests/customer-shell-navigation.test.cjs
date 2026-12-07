@@ -14,7 +14,7 @@ function harness(pathname = '/', nested = false, backTo = 'profile') {
   const exports = {};
   vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/components/fetchit/shared/customer-app-shell.tsx', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
     exports, require: name => name === 'react/jsx-runtime' ? { jsx, jsxs: jsx }
-      : name === 'react' ? { createContext: () => ({ Provider: 'Provider' }), useContext: () => nested, useEffect() {} }
+      : name === 'react' ? { createContext: () => ({ Provider: 'Provider' }), useContext: () => nested, useEffect() {}, useState: initial => [initial, () => {}] }
       : name === 'next/navigation' ? { usePathname: () => pathname, useRouter: () => ({ push: url => events.push(['route', url]) }) }
       : name === '@/lib/store' ? { useAppStore } : new Proxy({}, { get: (_, key) => key }),
   });

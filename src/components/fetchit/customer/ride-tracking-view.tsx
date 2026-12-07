@@ -9,6 +9,7 @@ import { Navigation, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { LiveTrackingMap } from "../shared/live-tracking-map";
+import { RIDE_ROUTE_COLOR } from "@/lib/road-route";
 import { useTrackingUpdates } from "@/hooks/use-tracking-updates";
 import { VEHICLES } from "@/lib/constants";
 import { BookingTimeline } from "../shared/booking-timeline";
@@ -47,7 +48,7 @@ export function RideTrackingView({ ride, onClose, onUpdated, onCancelled, readOn
       <div className="pb-4"><BookingActions booking={ride} readOnly={readOnly} /></div>
     </details>}
     <section aria-label="Trip map" className="space-y-2">
-      <div className="relative h-64 overflow-hidden rounded-2xl border sm:h-80"><LiveTrackingMap showLiveStatus={active} vehicleClass={ride.vehicleClass} key={ride.id} pickup={{lat:ride.pickupLat,lng:ride.pickupLng}} dropoff={{lat:ride.dropoffLat,lng:ride.dropoffLng}} rider={active && location ? {lat:location.lat,lng:location.lng} : null} customer={customerLocation} className="absolute inset-0 h-full w-full border-0 rounded-none" /></div>
+      <div className="relative h-64 overflow-hidden rounded-2xl border sm:h-80"><LiveTrackingMap showLiveStatus={active} vehicleClass={ride.vehicleClass} routeColor={RIDE_ROUTE_COLOR} key={ride.id} pickup={{lat:ride.pickupLat,lng:ride.pickupLng}} dropoff={{lat:ride.dropoffLat,lng:ride.dropoffLng}} rider={active && location ? {lat:location.lat,lng:location.lng} : null} customer={customerLocation} className="absolute inset-0 h-full w-full border-0 rounded-none" /></div>
       {active && (paused ? <p role="status" className="text-sm font-medium text-amber-800 dark:text-amber-200">Live updates paused. Locations may be out of date.</p> : location?.createdAt && <p role="status" className="text-sm text-muted-foreground">{locationUpdateLabel(location.createdAt, Date.now(), "RIDE")}</p>)}
       {locationMessage && !customerLocation && <p role="status" className="text-sm text-muted-foreground">{locationMessage}</p>}
       {canRetryLocation && <Button type="button" variant="outline" className="min-h-12" onClick={retryLocation}>Retry my location</Button>}

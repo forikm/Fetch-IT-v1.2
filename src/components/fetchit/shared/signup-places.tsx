@@ -35,6 +35,7 @@ export function SignupPlaces() {
   const [error, setError] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
+  const finishing = useRef(false);
   const step = draft.step;
   const isHome = step === 0;
   const current = isHome ? draft.home : draft.destination;
@@ -61,6 +62,8 @@ export function SignupPlaces() {
 
   function go(nextStep: number) { update({ step: nextStep }); }
   function finish(save: boolean) {
+    if (finishing.current) return;
+    finishing.current = true;
     if (save) {
       const next: SavedPlace[] = [];
       if (draft.home.place) next.push({ ...draft.home.place, id: draft.home.id ?? crypto.randomUUID(), name: "Home", details: draft.home.details.trim() });
@@ -68,8 +71,14 @@ export function SignupPlaces() {
       setPlaces(previous => mergeSavedPlaces(previous, next));
     }
     setStoredDraft(null);
+    const { savedPlacesReturnTo, mode, newBookingRequested, startBooking, chooseMode } = useAppStore.getState();
+    if (savedPlacesReturnTo) {
+      const entry = window.history.state;
+      if (entry?.fetchitView === "onboarding" && entry.fetchitSavedPlacesReturnTo === savedPlacesReturnTo) window.history.back();
+      else setView(savedPlacesReturnTo);
+      return;
+    }
     setOnboardingPending(userId, false);
-    const { mode, newBookingRequested, startBooking, chooseMode } = useAppStore.getState();
     if (mode && newBookingRequested) startBooking(mode);
     else if (mode) chooseMode(mode);
     else setView("mode-select");

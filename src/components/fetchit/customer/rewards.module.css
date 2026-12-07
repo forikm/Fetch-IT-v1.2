@@ -65,7 +65,7 @@
 
 :global(.dark) .ticket {
   --ticket-accent: #ffb188;
-  background: #3b271d;
+  background: var(--secondary);
   color: #ffe1d0;
 }
 

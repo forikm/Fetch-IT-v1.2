@@ -57,8 +57,8 @@ export function BookingActions({ booking, readOnly = false, completionReminder =
   }
 
   return <>
-    {completionReminder ? <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
-      <p className="text-sm font-medium">How was your {booking.type === "RIDE" ? "ride" : "delivery"}?</p>
+    {completionReminder ? <section data-service-kind={booking.type} className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 ${booking.type ? "service-surface" : ""}`}>
+      <p className={`text-sm font-medium ${booking.type ? "service-ink" : ""}`}>How was your {booking.type === "RIDE" ? "ride" : "delivery"}?</p>
       <div className="flex flex-wrap gap-2">
         {booking.type === "DELIVERY" && <Button type="button" variant="outline" disabled={unavailable} onClick={() => useAppStore.getState().openBookingSummary(booking.id, "delivery")}>Review delivery</Button>}
         <Button type="button" variant="outline" disabled={unavailable} onClick={() => setDialog("review")}>{rateRider}</Button>
@@ -76,12 +76,12 @@ export function BookingActions({ booking, readOnly = false, completionReminder =
       {receiptError && <p role="alert" className="text-xs text-destructive">{receiptError}</p>}
     </>}
     <Dialog open={!!dialog} onOpenChange={open => { if (!open) closeDialog(); }}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent data-service-kind={dialog === "review" ? booking.type : undefined} className={`sm:max-w-lg max-h-[90vh] overflow-y-auto ${dialog === "review" && booking.type ? "service-surface" : ""}`}>
         <DialogHeader>
           <DialogTitle>{dialog === "review" ? rateRider : "Booking help"}</DialogTitle>
           <DialogDescription>{booking.refCode} · {dialog === "review" ? "Tell us how your completed booking went." : "Send a request or continue a conversation with Fetch-It Support."}</DialogDescription>
         </DialogHeader>
-        {dialog === "review" && <BookingRatingForm key={booking.id} bookingId={booking.id} unavailable={unavailable} onRated={markRated} />}
+        {dialog === "review" && <BookingRatingForm key={booking.id} bookingId={booking.id} service={booking.type} unavailable={unavailable} onRated={markRated} />}
         {dialog === "review" && rated && <Button type="button" variant="outline" onClick={closeDialog}>Done</Button>}
         {dialog === "help" && <SupportCenter key={booking.id} booking={booking} />}
       </DialogContent>

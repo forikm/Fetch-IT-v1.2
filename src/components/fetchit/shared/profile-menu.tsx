@@ -1,12 +1,5 @@
 "use client";
 
-// The avatar in the header opens this menu. It bundles the account
-// actions that don't need their own dedicated page: account details,
-// installing the app, and logging out.
-
-import { ProfileSettings } from "./profile-settings";
-import { NotificationSettings } from "./notification-settings";
-import { useState } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,86 +9,36 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
-import { Settings, Download, LogOut } from "lucide-react";
-import { useInstallPrompt } from "./install-pwa-button";
+import { Settings, LogOut } from "lucide-react";
 
-export function ProfileMenu({
-  name,
-  email,
-  roleLabel,
-  onLogout,
-}: {
+export function ProfileMenu({ name, onSettings, onLogout }: {
   name?: string | null;
-  email?: string | null;
-  roleLabel?: string;
+  onSettings: () => void;
   onLogout: () => void;
 }) {
-  const { canInstall, install } = useInstallPrompt();
-  const [settingsOpen, setSettingsOpen] = useState(false);
-
   const initial = name?.[0]?.toUpperCase() ?? "?";
 
-  return (
-    <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            className="grid min-h-12 min-w-12 place-items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label="Open profile menu"
-          >
-            <Avatar className="h-9 w-9">
-              <AvatarFallback className="bg-primary/15 text-primary font-semibold">
-                {initial}
-              </AvatarFallback>
-            </Avatar>
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuLabel className="font-normal">
-            <div className="flex flex-col">
-              <span className="text-sm font-medium truncate">{name ?? "Account"}</span>
-              <span className="text-xs text-muted-foreground truncate">{email}</span>
-              {roleLabel && <span className="text-xs text-muted-foreground">{roleLabel}</span>}
-            </div>
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
-            <Settings className="h-4 w-4" /> Settings
-          </DropdownMenuItem>
-          {canInstall && (
-            <DropdownMenuItem onClick={install}>
-              <Download className="h-4 w-4" /> Install app
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={onLogout} className="text-destructive focus:text-destructive">
-            <LogOut className="h-4 w-4" /> Log out
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-
-      {/* Settings */}
-      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Settings className="h-5 w-5 text-primary" /> Settings
-            </DialogTitle>
-            <DialogDescription>Your account details.</DialogDescription>
-          </DialogHeader>
-          <ProfileSettings />
-          <NotificationSettings />
-        </DialogContent>
-      </Dialog>
-
-    </>
-  );
+  return <DropdownMenu>
+    <DropdownMenuTrigger asChild>
+      <button
+        type="button"
+        className="grid min-h-12 min-w-12 place-items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label="Open profile menu"
+      >
+        <Avatar className="h-9 w-9">
+          <AvatarFallback className="bg-primary/15 font-semibold text-primary">{initial}</AvatarFallback>
+        </Avatar>
+      </button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end" className="w-52">
+      <DropdownMenuLabel className="truncate">{name ?? "Account"}</DropdownMenuLabel>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={onSettings}>
+        <Settings aria-hidden="true" className="size-4" /> Settings
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={onLogout} className="text-destructive focus:text-destructive">
+        <LogOut aria-hidden="true" className="size-4" /> Log out
+      </DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>;
 }

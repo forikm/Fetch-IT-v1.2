@@ -41,9 +41,15 @@ export function CustomerAppShell({ selected, title, children, action, backTo }: 
       <div className="mx-auto flex min-h-16 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-2">{backTo && <button type="button" aria-label={`Back to ${backTo}`} className="grid min-h-12 min-w-12 place-items-center rounded-xl hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring" onClick={() => navigate(backTo)}><ArrowLeft className="h-5 w-5" /></button>}<button type="button" aria-label="Fetch-It home" className="flex min-h-12 shrink-0 items-center rounded-lg focus-visible:outline-2 focus-visible:outline-ring" onClick={() => navigate("home")}><FetchItLogo size={28} className="[&_span]:text-lg" /></button><span aria-hidden="true" className="h-5 border-l" /><h1 className="truncate text-lg font-semibold">{title}</h1></div>
         <div className="flex shrink-0 items-center gap-2">
-          <nav aria-label="Customer navigation" className="hidden items-center gap-1 sm:flex">{(["home", "bookings", "profile"] as const).map(item => <button key={item} type="button" aria-current={selected === item ? "page" : undefined} className="min-h-12 rounded-xl px-4 text-sm capitalize aria-[current=page]:bg-primary/10 aria-[current=page]:font-semibold aria-[current=page]:text-primary focus-visible:outline-2 focus-visible:outline-ring" onClick={() => navigate(item)}>{item}</button>)}</nav>
+          <nav aria-label="Customer navigation" className="hidden w-64 shrink-0 grid-cols-3 gap-1 sm:grid">
+            {(["home", "bookings", "profile"] as const).map(item => (
+              <button key={item} type="button" aria-current={selected === item ? "page" : undefined} className="min-h-12 min-w-0 rounded-xl px-2 text-sm font-medium whitespace-nowrap capitalize aria-[current=page]:bg-primary/10 aria-[current=page]:text-primary focus-visible:outline-2 focus-visible:outline-ring motion-safe:transition-colors" onClick={() => navigate(item)}>
+                {item}
+              </button>
+            ))}
+          </nav>
           <NotificationInbox onBooking={(id, type) => { useAppStore.getState().openBookingSummary(id, type === "RIDE" ? "ride" : "delivery"); if (pathname !== "/") router.push("/"); }} />
-          <ProfileMenu name={user?.name} email={user?.email} roleLabel="Customer" onLogout={() => void useAppStore.getState().logout()} />
+          <ProfileMenu name={user?.name} onSettings={() => navigate("profile")} onLogout={() => void useAppStore.getState().logout()} />
         </div>
       </div>
     </header>

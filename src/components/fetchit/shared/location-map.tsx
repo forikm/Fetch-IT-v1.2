@@ -117,6 +117,7 @@ export function LocationMap({
   onBackToSearch,
   animatePin = false,
   routePreview,
+  routeColor = "#c3471b",
   roadPath,
   roadStatus,
   renderPickerPanel,
@@ -135,6 +136,7 @@ export function LocationMap({
   onBackToSearch?: () => void;
   animatePin?: boolean;
   routePreview?: { pickup: PlaceValue; dropoff: PlaceValue };
+  routeColor?: string;
   roadPath?: Position[];
   roadStatus?: "loading" | "unavailable";
   renderPickerPanel?: (panel: LocationPickerPanel) => ReactNode;
@@ -350,7 +352,7 @@ export function LocationMap({
     const routeLine = roadPath && roadPath.length >= 2 ? new window.google.maps.Polyline({
       map,
       path: roadPath,
-      strokeColor: "#c3471b",
+      strokeColor: routeColor,
       strokeOpacity: 0.95,
       strokeWeight: 5,
       clickable: false,
@@ -373,7 +375,7 @@ export function LocationMap({
       resize.disconnect();
       routeLine?.setMap(null);
     };
-  }, [ready, pickupLat, pickupLng, dropoffLat, dropoffLng, roadPath, animatePin]);
+  }, [ready, pickupLat, pickupLng, dropoffLat, dropoffLng, roadPath, animatePin, routeColor]);
 
   function recenter() {
     const center = lat != null && lng != null ? { lat, lng } : DEFAULT_CENTER;

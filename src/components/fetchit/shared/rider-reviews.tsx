@@ -35,7 +35,7 @@ export function RiderReviews({ endpoint }: { endpoint: string }) {
     <h4 className="font-semibold">Customer reviews</h4>
     {loaded && !reviews.length && <p className="text-sm text-muted-foreground">No customer reviews yet. Ratings appear after completed bookings.</p>}
     <ul className="space-y-3">{reviews.map(review => <li key={review.id} className="rounded-xl border p-3 space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><strong aria-label={`${review.rating} out of 5 stars`}><span aria-hidden="true" className="text-amber-600">{'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}</span> {review.rating}/5</strong><span className="text-xs text-muted-foreground">{review.service === 'RIDE' ? 'Passenger ride' : 'Delivery'}</span></div>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm"><strong aria-label={`${review.rating} out of 5 stars`}><span aria-hidden="true" className="text-amber-600">{'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}</span> {review.rating}/5</strong><span data-service-kind={review.service} className="service-ink text-xs font-medium">{review.service === 'RIDE' ? 'Passenger ride' : 'Delivery'}</span></div>
       {review.comment?.trim() ? <p className="text-sm whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{review.comment}</p> : <p className="text-sm text-muted-foreground">Rating only · no written comment</p>}
       <time className="block text-xs text-muted-foreground" dateTime={review.createdAt}>{new Date(review.createdAt).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' })}</time>
     </li>)}</ul>

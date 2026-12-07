@@ -15,6 +15,7 @@ import { StatusBadge } from "../shared/status-badge";
 import { RequestError } from "../shared/request-error";
 import type { Booking } from "./customer-dashboard";
 import { CustomerHome } from "./customer-home";
+import motionStyles from "./customer-shell.module.css";
 
 export function ModeSelect() {
   const user = useAppStore(s => s.user);
@@ -56,9 +57,9 @@ export function ModeSelect() {
   const activeBookings = <section aria-labelledby="active-heading" className="space-y-3">
       <h2 id="active-heading" className="text-lg font-semibold">Track a booking</h2>
       {(savedAt || offline || !online) && <p role="status" className="text-sm text-muted-foreground">{savedAt ? "Saved · updated " + new Date(savedAt).toLocaleString() : "Updates paused"} · {online && !offline ? "Checking for updates…" : "Reconnect for current status."}</p>}
-      {loading ? <div role="status" className="animate-pulse rounded-2xl border bg-muted p-5 motion-reduce:animate-none">Loading your bookings…</div> : error ? <RequestError message={error} onRetry={() => void load()} /> : bookings.length ? bookings.slice(0, 3).map(booking => <button key={booking.id} type="button" aria-label={`Open booking ${booking.refCode}`} onClick={() => useAppStore.getState().openBookingSummary(booking.id, booking.type === "RIDE" ? "ride" : "delivery", "tracking")} className="flex w-full min-w-0 items-center gap-3 rounded-2xl border bg-card p-4 text-left focus-visible:outline-2 focus-visible:outline-ring">
-        {booking.type === "RIDE" ? <Car className="h-6 w-6 shrink-0 text-primary" /> : <Package className="h-6 w-6 shrink-0 text-primary" />}
-        <span className="min-w-0 flex-1 space-y-1"><span className="flex flex-wrap items-center gap-2"><StatusBadge status={booking.status} type={booking.type} /><span className="text-xs text-muted-foreground">{booking.refCode}</span></span><span className="block break-words text-base font-semibold">{booking.dropoffLabel}</span><span className="block text-sm text-muted-foreground">{booking.type === "RIDE" ? "View ride & safety" : "Track delivery"}</span></span><ArrowRight className="h-5 w-5 shrink-0" />
+      {loading ? <div role="status" className="animate-pulse rounded-2xl border bg-muted p-5 motion-reduce:animate-none">Loading your bookings…</div> : error ? <RequestError message={error} onRetry={() => void load()} /> : bookings.length ? bookings.slice(0, 3).map(booking => <button key={booking.id} type="button" data-service-kind={booking.type} aria-label={`Open booking ${booking.refCode}`} onClick={() => useAppStore.getState().openBookingSummary(booking.id, booking.type === "RIDE" ? "ride" : "delivery", "tracking")} className={`${motionStyles.action} flex w-full min-w-0 items-center gap-3 service-surface rounded-2xl border p-4 text-left focus-visible:outline-2 focus-visible:outline-ring`}>
+        {booking.type === "RIDE" ? <Car aria-hidden="true" className="service-ink size-6 shrink-0" /> : <Package aria-hidden="true" className="service-ink size-6 shrink-0" />}
+        <span className="min-w-0 flex-1 space-y-1"><span className="flex flex-wrap items-center gap-2"><StatusBadge status={booking.status} type={booking.type} /><span className="text-xs text-muted-foreground">{booking.refCode}</span></span><span className="block break-words text-base font-semibold">{booking.dropoffLabel}</span><span className="service-ink block text-sm font-medium">{booking.type === "RIDE" ? "View ride & safety" : "Track delivery"}</span></span><ArrowRight data-customer-action-arrow aria-hidden="true" className="service-ink size-5 shrink-0" />
       </button>) : <p className="rounded-2xl border bg-card p-4 text-base text-muted-foreground">No active bookings.</p>}
     </section>;
   return <CustomerAppShell selected="home" title="Home">
@@ -69,6 +70,7 @@ export function ModeSelect() {
     <Button
       asChild
       size="icon"
+      data-customer-fixed
       className="fixed right-[calc(1rem+env(safe-area-inset-right))] bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-20 size-14 rounded-full border border-primary/20 shadow-lg motion-reduce:transition-none sm:right-[calc(1.5rem+env(safe-area-inset-right))] sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] sm:size-14"
     >
       {online ? (

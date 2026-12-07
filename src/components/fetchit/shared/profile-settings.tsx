@@ -8,9 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { normalizePhilippinePhone } from "@/lib/phone";
-import { Bookmark } from "lucide-react";
 
-export function ProfileSettings({ showSavedPlaces = true }: { showSavedPlaces?: boolean }) {
+export function ProfileSettings() {
   const online = useOnlineStatus();
   const offlineAccess = useAppStore(state => state.offlineAccess);
   const user = useAppStore((s) => s.user);
@@ -33,10 +32,8 @@ export function ProfileSettings({ showSavedPlaces = true }: { showSavedPlaces?: 
     finally { setBusy(false); }
   }}>
     <div className="space-y-2"><Label htmlFor="profile-name">Name</Label><Input id="profile-name" value={name} onChange={(e) => setName(e.target.value)} minLength={2} maxLength={80} required autoComplete="name" /></div>
-    <div className="space-y-2"><Label htmlFor="profile-phone">Phone number</Label><Input id="profile-phone" type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={32} autoComplete="tel" placeholder="+63 917 123 4567" /><p className="text-xs text-muted-foreground">Philippine number required (+63).</p></div>
-    <p className="text-sm text-muted-foreground">Email: {user?.email}</p>
+    <div className="space-y-2"><Label htmlFor="profile-phone">Phone number</Label><Input id="profile-phone" type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={32} autoComplete="tel" placeholder="+63 917 123 4567" /></div>
     {message && <p role="status" className={failed ? "text-sm text-destructive" : "text-sm text-emerald-700"}>{message}</p>}
     <Button type="submit" disabled={busy || !online || offlineAccess}>{busy ? "Saving…" : "Save profile"}</Button>
-    {showSavedPlaces && <div className="border-t pt-4"><Button type="button" variant="outline" className="w-full" onClick={() => useAppStore.getState().setView("onboarding")}><Bookmark aria-hidden="true" />Saved places</Button><p className="mt-2 text-xs text-muted-foreground">Add or update your home and usual destination.</p></div>}
   </form>;
 }

@@ -5,11 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { customerResponse } from "@/lib/customer-request";
+import type { BookingType } from "@/lib/constants";
 
 type Review = { rating: number; comment: string | null };
 
-export function BookingRatingForm({ bookingId, unavailable, onRated }: {
+export function BookingRatingForm({ bookingId, service, unavailable, onRated }: {
   bookingId: string;
+  service?: BookingType;
   unavailable?: boolean;
   onRated?: () => void;
 }) {
@@ -71,7 +73,7 @@ export function BookingRatingForm({ bookingId, unavailable, onRated }: {
     ? <div className="space-y-2"><p role="alert" className="text-sm text-destructive">{error}</p><Button type="button" variant="outline" onClick={() => { setError(""); setReload(value => value + 1); }}>Try again</Button></div>
     : <p role="status" className="text-sm text-muted-foreground">Loading rating…</p>;
 
-  return <form className="space-y-4" onSubmit={event => { event.preventDefault(); return submit(); }}>
+  return <form data-service-kind={service} className="space-y-4" onSubmit={event => { event.preventDefault(); return submit(); }}>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <fieldset disabled={busy}>
       <legend className="text-sm font-medium">Choose a rating</legend>
@@ -79,6 +81,6 @@ export function BookingRatingForm({ bookingId, unavailable, onRated }: {
       <p role="status" className="mt-2 text-sm text-muted-foreground">{rating ? rating + " out of 5 stars selected" : "No rating selected"}</p>
     </fieldset>
     <div className="space-y-2"><Label htmlFor={commentId}>Comment (optional)</Label><Textarea id={commentId} maxLength={1000} value={comment} disabled={busy} onChange={event => setComment(event.target.value)} /></div>
-    <Button type="submit" disabled={busy || rating === 0}>{busy ? "Submitting…" : "Submit rating"}</Button>
+    <Button type="submit" className={service ? "service-primary" : undefined} disabled={busy || rating === 0}>{busy ? "Submitting…" : "Submit rating"}</Button>
   </form>;
 }

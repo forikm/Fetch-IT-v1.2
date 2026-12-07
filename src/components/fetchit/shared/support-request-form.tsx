@@ -78,23 +78,24 @@ export function NewSupportRequest({ booking, onCreated }: { booking?: SupportBoo
         {SUPPORT_TOPICS.filter(option => !booking || (option.bookingType && (!booking.type || option.bookingType === booking.type))).map(option => {
           const Icon = topicIcons[option.id as keyof typeof topicIcons];
           const active = option.id === topic?.id;
-          return <label key={option.id} className={`relative flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 transition-colors hover:bg-muted/50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring ${active ? "border-primary bg-primary/5" : "border-border"}`}>
+          const selectedStyle = option.bookingType ? "service-surface" : "border-primary bg-primary/5";
+          return <label key={option.id} data-service-kind={option.bookingType} className={`relative flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 transition-colors hover:bg-muted/50 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring ${active ? selectedStyle : "border-border"}`}>
             <input className="peer sr-only" type="radio" name={`${formId}-topic`} value={option.id} checked={active} required aria-controls={`${formId}-details`} onChange={() => {
               save({ ...draft, topic: option.id, issue: "", bookingId: booking?.id ?? (option.id === draft.topic ? draft.bookingId : "") }); setError("");
             }} />
-            <Icon aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
-            <span className="min-w-0 flex-1 text-sm font-medium">{topicLabels[option.id as keyof typeof topicLabels]}</span>
-            {active && <Check aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />}
+            <Icon aria-hidden="true" className={`mt-0.5 size-5 shrink-0 ${option.bookingType ? "service-ink" : "text-primary"}`} />
+            <span className={`min-w-0 flex-1 text-sm font-medium ${option.bookingType ? "service-ink" : ""}`}>{topicLabels[option.id as keyof typeof topicLabels]}</span>
+            {active && <Check aria-hidden="true" className={`size-4 shrink-0 ${option.bookingType ? "service-ink" : "text-primary"}`} />}
           </label>;
         })}
       </div>
     </fieldset>
 
-    <div id={`${formId}-details`} className="space-y-6">
+    <div id={`${formId}-details`} data-service-kind={topic?.bookingType} className="space-y-6">
       {topic && <fieldset disabled={busy} className="space-y-2">
         <legend className="mb-2 text-sm font-semibold">What happened?</legend>
-        {topic.issues.map(option => <label key={option.id} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 text-sm hover:bg-muted/50 ${issue?.id === option.id ? "border-primary bg-primary/5" : "border-border"}`}>
-          <input type="radio" name={`${formId}-issue`} value={option.id} checked={issue?.id === option.id} required onChange={() => { save({ ...draft, issue: option.id }); setError(""); }} className="h-4 w-4 shrink-0 accent-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />
+        {topic.issues.map(option => <label key={option.id} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 text-sm hover:bg-muted/50 ${issue?.id === option.id ? topic.bookingType ? "service-surface" : "border-primary bg-primary/5" : "border-border"}`}>
+          <input type="radio" name={`${formId}-issue`} value={option.id} checked={issue?.id === option.id} required onChange={() => { save({ ...draft, issue: option.id }); setError(""); }} className={`size-4 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${topic.bookingType ? "accent-[var(--service-ink)]" : "accent-primary"}`} />
           {option.label}
         </label>)}
       </fieldset>}
@@ -102,7 +103,7 @@ export function NewSupportRequest({ booking, onCreated }: { booking?: SupportBoo
       {topic && issue && <>
         {needsBooking && <div className="space-y-2">
           <Label htmlFor={booking ? undefined : `${formId}-booking`}>{booking ? "Linked booking" : `Which ${topic.bookingType === "RIDE" ? "ride" : "delivery"} is this about?`}</Label>
-          {booking ? <p className="rounded-xl bg-muted/50 p-3 text-sm font-medium">{booking.refCode} · {topic.bookingType === "RIDE" ? "Ride" : "Delivery"}</p> : <>
+          {booking ? <p data-service-kind={topic.bookingType} className="service-surface service-ink rounded-xl border p-3 text-sm font-medium">{booking.refCode} · {topic.bookingType === "RIDE" ? "Ride" : "Delivery"}</p> : <>
             <select id={`${formId}-booking`} required disabled={busy || bookingBusy} className="min-h-12 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-base md:text-sm focus-visible:outline-2 focus-visible:outline-ring" value={matchingBookings.some(b => b.id === draft.bookingId) ? draft.bookingId : ""} onChange={e => { save({ ...draft, bookingId: e.target.value }); setError(""); }}>
               <option value="">{bookingBusy && !bookingsLoaded ? "Loading your bookings…" : `Select a ${topic.bookingType === "RIDE" ? "ride" : "delivery"}`}</option>
               {matchingBookings.map(b => <option key={b.id} value={b.id}>{b.refCode}{b.createdAt ? ` · ${new Date(b.createdAt).toLocaleDateString()}` : ""}{b.pickupLabel && b.dropoffLabel ? ` · ${b.pickupLabel} → ${b.dropoffLabel}` : ""}</option>)}
@@ -125,6 +126,6 @@ export function NewSupportRequest({ booking, onCreated }: { booking?: SupportBoo
       </>}
     </div>
     {error && <p ref={errorRef} tabIndex={-1} role="alert" className="text-sm text-destructive">{error}</p>}
-    {topic && issue && <Button type="submit" className="min-h-12 w-full sm:w-auto" disabled={busy || !canSend}>{busy ? "Sending…" : "Send request"}</Button>}
+    {topic && issue && <Button type="submit" data-service-kind={topic.bookingType} className={`min-h-12 w-full sm:w-auto ${topic.bookingType ? "service-primary" : ""}`} disabled={busy || !canSend}>{busy ? "Sending…" : "Send request"}</Button>}
   </form>;
 }

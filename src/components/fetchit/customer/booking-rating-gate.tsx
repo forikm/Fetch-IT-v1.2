@@ -55,12 +55,12 @@ export function BookingRatingGate({ connected, revision, onRated, children }: {
     {blocked && <div className="space-y-3 overflow-y-auto px-4 pb-5 sm:px-6">
       {checking ? <p role="status" className="text-sm text-muted-foreground">Checking for completed bookings to rate…</p>
         : error ? <><p role="alert" className="text-sm text-destructive">{error}</p><Button type="button" variant="outline" onClick={() => setRefresh(value => value + 1)}>Retry rating check</Button></>
-        : booking && <section aria-label="Required booking rating" className="space-y-4 rounded-xl border p-4">
+        : booking && <section data-service-kind={booking.type} aria-label="Required booking rating" className="service-surface space-y-4 rounded-xl border p-4">
           <div>
-            <h3 className="font-semibold">Rate {booking.rider?.name.trim() || (booking.type === "RIDE" ? "your driver" : "your rider")}</h3>
+            <h3 className="service-ink font-semibold">Rate {booking.rider?.name.trim() || (booking.type === "RIDE" ? "your driver" : "your rider")}</h3>
             <p className="mt-1 text-sm text-muted-foreground">{booking.refCode} · Your first rating for this {booking.type === "RIDE" ? "driver" : "rider"} is required to continue booking.</p>
           </div>
-          <BookingRatingForm key={booking.id} bookingId={booking.id} unavailable={!connected} onRated={saved} />
+          <BookingRatingForm key={booking.id} bookingId={booking.id} service={booking.type} unavailable={!connected} onRated={saved} />
         </section>}
     </div>}
   </>;

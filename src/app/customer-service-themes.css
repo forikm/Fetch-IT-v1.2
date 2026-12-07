@@ -1,0 +1,208 @@
+@property --customer-background {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f8f7f2;
+}
+
+@property --customer-card {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ffffff;
+}
+
+@property --customer-primary {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #bd4c1d;
+}
+
+:root {
+  --ride-accent: #21614a;
+  --ride-card: #f8fff9;
+  --ride-border: #c6dccc;
+  --delivery-accent: #aa431c;
+  --delivery-card: #fffaf4;
+  --delivery-border: #e9cbb6;
+  --ride-accent-foreground: #ffffff;
+  --delivery-accent-foreground: #ffffff;
+}
+
+:root.dark {
+  --ride-accent: #89d3ad;
+  --ride-card: #24302c;
+  --ride-border: #40574c;
+  --delivery-accent: #ffaf79;
+  --delivery-card: #32251e;
+  --delivery-border: #614638;
+  --ride-accent-foreground: #142c20;
+  --delivery-accent-foreground: #2b180d;
+}
+
+:where([data-service-kind="ride" i]) {
+  --service-ink: var(--ride-accent);
+  --service-on-ink: var(--ride-accent-foreground);
+  --service-tint-base: var(--ride-card);
+  --service-border-base: var(--ride-border);
+}
+
+:where([data-service-kind="delivery" i]) {
+  --service-ink: var(--delivery-accent);
+  --service-on-ink: var(--delivery-accent-foreground);
+  --service-tint-base: var(--delivery-card);
+  --service-border-base: var(--delivery-border);
+}
+
+.service-ink {
+  color: var(--service-ink);
+}
+
+.service-surface {
+  background-color: color-mix(in srgb, var(--service-ink) 7%, var(--service-tint-base, var(--card)));
+  border-color: color-mix(in srgb, var(--service-ink) 27%, var(--service-border-base, var(--border)));
+}
+
+@media (hover: hover) {
+  button.service-surface:enabled:hover {
+    background-color: color-mix(in srgb, var(--service-ink) 12%, var(--service-tint-base, var(--card)));
+  }
+}
+
+.service-primary {
+  background-color: var(--service-ink);
+  color: var(--service-on-ink);
+}
+
+.service-primary:enabled:hover {
+  background-color: color-mix(in srgb, var(--service-ink) 90%, var(--service-on-ink));
+}
+
+/* Keep the color transition on the document so new booking views and portaled dialogs inherit it. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-customer-color-transition] {
+    transition: --customer-background 280ms ease, --customer-card 280ms ease, --customer-primary 280ms ease;
+  }
+}
+
+:root:is([data-customer-service], [data-customer-palette]) {
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+}
+
+:root[data-customer-palette="ocean"]:not([data-customer-service]) {
+  --customer-background-target: #eef4f8;
+  --customer-card: #fafdff;
+  --customer-primary: #12677d;
+  --foreground: #142f42;
+  --primary-foreground: #ffffff;
+  --secondary: #deedf3;
+  --muted: #e2edf3;
+  --muted-foreground: #456274;
+  --accent: #dcecf2;
+  --border: #c7d7e1;
+  --input: #657f8d;
+}
+
+:root.dark[data-customer-palette="ocean"]:not([data-customer-service]) {
+  --customer-background-target: #172129;
+  --customer-card: #202d38;
+  --customer-primary: #81d4e6;
+  --foreground: #edf6fa;
+  --popover: #293745;
+  --primary-foreground: #142a33;
+  --secondary: #2b3a47;
+  --muted: #2a3845;
+  --muted-foreground: #b6c8d3;
+  --accent: #334657;
+  --border: #3e4f5d;
+  --input: #849aa9;
+}
+
+:root[data-customer-palette="plum"]:not([data-customer-service]) {
+  --customer-background-target: #f7f1f8;
+  --customer-card: #fffaff;
+  --customer-primary: #7b396e;
+  --foreground: #382742;
+  --primary-foreground: #ffffff;
+  --secondary: #f0e1ef;
+  --muted: #f1e7f2;
+  --muted-foreground: #6a536e;
+  --accent: #efdcee;
+  --border: #dfcde2;
+  --input: #8a7188;
+}
+
+:root.dark[data-customer-palette="plum"]:not([data-customer-service]) {
+  --customer-background-target: #211c26;
+  --customer-card: #2c2634;
+  --customer-primary: #e6addc;
+  --foreground: #f5eef8;
+  --popover: #352d3c;
+  --primary-foreground: #351f33;
+  --secondary: #3c3245;
+  --muted: #382e40;
+  --muted-foreground: #cdbed3;
+  --accent: #483950;
+  --border: #504357;
+  --input: #a594ac;
+}
+
+:root[data-customer-service="ride"] {
+  --customer-background-target: #eef7ef;
+  --customer-card: var(--ride-card);
+  --customer-primary: var(--ride-accent);
+  --foreground: #163b29;
+  --primary-foreground: var(--ride-accent-foreground);
+  --secondary: #deede3;
+  --muted: #e1eee5;
+  --muted-foreground: #426453;
+  --accent: #dcebe1;
+  --border: var(--ride-border);
+  --input: #628075;
+}
+
+:root.dark[data-customer-service="ride"] {
+  --customer-background-target: #1a2422;
+  --customer-card: var(--ride-card);
+  --customer-primary: var(--ride-accent);
+  --foreground: #edf8ef;
+  --popover: #2d3a35;
+  --primary-foreground: var(--ride-accent-foreground);
+  --secondary: #2d3c35;
+  --muted: #2c3a34;
+  --muted-foreground: #b5c9be;
+  --accent: #344b40;
+  --border: var(--ride-border);
+  --input: #88a498;
+}
+
+:root[data-customer-service="delivery"] {
+  --customer-background-target: #fff5eb;
+  --customer-card: var(--delivery-card);
+  --customer-primary: var(--delivery-accent);
+  --foreground: #482619;
+  --primary-foreground: var(--delivery-accent-foreground);
+  --secondary: #f9e5d4;
+  --muted: #fae9dc;
+  --muted-foreground: #6a4939;
+  --accent: #f7e3d2;
+  --border: var(--delivery-border);
+  --input: #916753;
+}
+
+:root.dark[data-customer-service="delivery"] {
+  --customer-background-target: #241d19;
+  --customer-card: var(--delivery-card);
+  --customer-primary: var(--delivery-accent);
+  --foreground: #fbf1e9;
+  --popover: #3c2b22;
+  --primary-foreground: var(--delivery-accent-foreground);
+  --secondary: #403027;
+  --muted: #382a23;
+  --muted-foreground: #d6bfb0;
+  --accent: #4d372b;
+  --border: var(--delivery-border);
+  --input: #ad8d7a;
+}

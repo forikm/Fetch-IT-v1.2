@@ -1,5 +1,6 @@
 export type RoadPoint = { lat: number; lng: number };
 export type RoadRoute = { path: RoadPoint[]; warnings: string[] };
+export const RIDE_ROUTE_COLOR = "#18754b";
 const pending = new Map<string, Promise<RoadRoute>>();
 export function roadRouteKey(pickup: RoadPoint, dropoff: RoadPoint, vehicleClass = 'SEDAN') { return [pickup.lat,pickup.lng,dropoff.lat,dropoff.lng,vehicleClass].join(','); }
 export function requestRoadRoute(pickup: RoadPoint, dropoff: RoadPoint, vehicleClass = 'SEDAN'): Promise<RoadRoute> {
