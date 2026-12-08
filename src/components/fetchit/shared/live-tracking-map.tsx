@@ -2,7 +2,7 @@
 
 import { FetchItLoader } from "@/components/fetchit/shared/loading";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useRoadRoute } from "@/hooks/use-road-route";
 import { MapZoomControls } from "./map-zoom-controls";
@@ -21,6 +21,8 @@ export function LiveTrackingMap({
   preview = false,
   showLiveStatus = true,
   vehicleClass = 'SEDAN',
+  currentRoute,
+  proposedRoute,
   routeColor,
   className = "h-full w-full",
 }: {
@@ -31,6 +33,8 @@ export function LiveTrackingMap({
   preview?: boolean;
   showLiveStatus?: boolean;
   vehicleClass?: string;
+  currentRoute?: [number, number][];
+  proposedRoute?: [number, number][];
   routeColor?: string;
   className?: string;
 }) {
@@ -89,7 +93,18 @@ export function LiveTrackingMap({
     };
   }, [pickup.lat, pickup.lng, dropoff.lat, dropoff.lng, attempt, preview]);
 
-  const road = useRoadRoute(mapRef, ready, pickup, dropoff, [rider, customer], mapVersion, vehicleClass, manuallyPanned, routeColor);
+  const currentPath = useMemo(() => currentRoute?.map(([lng, lat]) => ({ lat, lng })), [currentRoute]);
+  const proposedPath = useMemo(() => proposedRoute?.map(([lng, lat]) => ({ lat, lng })), [proposedRoute]);
+  const road = useRoadRoute(mapRef, ready, pickup, dropoff, [rider, customer, ...(proposedPath ?? [])], mapVersion, vehicleClass, manuallyPanned, routeColor, currentPath);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    const L = leaflet.current;
+    if (!ready || !map || !L || !proposedPath?.length) return;
+    const alternative = L.polyline(proposedPath, { color: "#be7800", weight: 6, dashArray: "10 7", interactive: false }).addTo(map);
+    if (!manuallyPanned.current) map.fitBounds(alternative.getBounds().extend(pickup).extend(dropoff), { padding: [32, 32], maxZoom: 16 });
+    return () => { alternative.remove(); };
+  }, [ready, mapVersion, proposedPath, pickup.lat, pickup.lng, dropoff.lat, dropoff.lng]);
 
   function recenterMap() {
     const map = mapRef.current;
@@ -97,7 +112,7 @@ export function LiveTrackingMap({
     if (!map || !L) return;
     manuallyPanned.current = false;
     setShowRecenter(false);
-    const points = [pickup, dropoff, ...road.path, rider, customer].filter(point => point !== null);
+    const points = [pickup, dropoff, ...road.path, ...(proposedPath ?? []), rider, customer].filter(point => point !== null);
     map.fitBounds(L.latLngBounds(points), { padding: [32, 32], maxZoom: 16 });
   }
 

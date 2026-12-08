@@ -20,6 +20,8 @@ import { RidePickupOtp } from "./ride-pickup-otp";
 import { CancelBooking } from "../shared/cancel-booking";
 import { useRideLocation } from "@/hooks/use-ride-location";
 import { customerPaymentVisible } from "@/lib/payment-policy";
+import { useBookingRouteChange } from "@/hooks/use-booking-route-change";
+import { RouteChangeRequest } from "./route-change-request";
 
 export function RideTrackingView({ ride, onClose, onUpdated, onCancelled, readOnly = false, updatesPaused = false }: {
   ride: Booking; onClose: () => void; onUpdated: (update: Partial<Booking>) => void; onCancelled?: () => void; readOnly?: boolean; updatesPaused?: boolean;
@@ -28,6 +30,7 @@ export function RideTrackingView({ ride, onClose, onUpdated, onCancelled, readOn
   const location = ride.trackingUpdates?.[0];
   const active = ["ACCEPTED", "PICKED_UP", "IN_TRANSIT"].includes(status);
   const paused = readOnly || updatesPaused;
+  const routeChange = useBookingRouteChange(ride.id, active && !!ride.riderId);
   const awaitingAcceptance = isAwaitingAcceptance(status);
   const showConfirmation = status === "PICKED_UP" || status === "IN_TRANSIT";
   const showPayment = customerPaymentVisible(ride.type, status, ride.customerDropoffConfirmedAt);
@@ -66,7 +69,8 @@ export function RideTrackingView({ ride, onClose, onUpdated, onCancelled, readOn
         <div className="pb-4"><BookingActions booking={ride} readOnly={readOnly} /></div>
       </details>}
       <section aria-label="Trip map" className="space-y-2">
-        <div className="relative h-[clamp(12rem,34dvh,18rem)] overflow-hidden rounded-2xl border sm:h-80"><LiveTrackingMap showLiveStatus={active} vehicleClass={ride.vehicleClass} routeColor={RIDE_ROUTE_COLOR} key={ride.id} pickup={{lat:ride.pickupLat,lng:ride.pickupLng}} dropoff={{lat:ride.dropoffLat,lng:ride.dropoffLng}} rider={active && location ? {lat:location.lat,lng:location.lng} : null} customer={customerLocation} className="absolute inset-0 h-full w-full border-0 rounded-none" /></div>
+        <RouteChangeRequest change={routeChange} disabled={paused} vehicleClass={ride.vehicleClass}/>
+        <div className="relative h-[clamp(12rem,34dvh,18rem)] overflow-hidden rounded-2xl border sm:h-80"><LiveTrackingMap showLiveStatus={active} vehicleClass={ride.vehicleClass} routeColor={RIDE_ROUTE_COLOR} key={ride.id} pickup={{lat:ride.pickupLat,lng:ride.pickupLng}} dropoff={{lat:ride.dropoffLat,lng:ride.dropoffLng}} rider={active && location ? {lat:location.lat,lng:location.lng} : null} customer={customerLocation} currentRoute={routeChange.latest?.currentRoute?.coordinates ?? routeChange.approved?.route.coordinates} proposedRoute={routeChange.latest?.status === 'PENDING' ? routeChange.latest.route.coordinates : undefined} className="absolute inset-0 h-full w-full border-0 rounded-none" /></div>
         {active && (paused ? <p role="status" className="text-sm font-medium text-amber-800 dark:text-amber-200">Live map paused.</p> : location?.createdAt && <p role="status" className="text-sm text-muted-foreground">{locationUpdateLabel(location.createdAt, Date.now(), "RIDE")}</p>)}
         <details className="text-sm text-muted-foreground">
           <summary className="min-h-12 cursor-pointer py-3">Map details</summary>

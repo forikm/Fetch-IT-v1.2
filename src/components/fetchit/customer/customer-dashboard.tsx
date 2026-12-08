@@ -22,6 +22,9 @@ import { BookingToolbar } from "./booking-toolbar";
 import { SlowRequestFeedback } from "../shared/slow-request-feedback";
 import { HistoryFilters, emptyHistoryFilter } from "../shared/history-filters";
 import { useTrackingUpdates } from "@/hooks/use-tracking-updates";
+import { useBookingRouteChange } from "@/hooks/use-booking-route-change";
+import { routeChangeLeg } from "@/lib/route-change-types";
+import { RouteChangeRequest } from "./route-change-request";
 import { useCompletedBookingRatings } from "@/hooks/use-completed-booking-ratings";
 import { BookingActions } from "../shared/booking-actions";
 import { useBookingUpdates } from "@/hooks/use-booking-updates";
@@ -1458,12 +1461,16 @@ function TrackingView({
   const otpProof = proofs.find((p) => p.proofType === "OTP" && p.verifiedAt);
 
   const terminal = isDelivered || status === "CANCELLED";
+  const routeChange = useBookingRouteChange(booking.id, !!booking.riderId && !!routeChangeLeg(status));
   const routeMap = <div className="space-y-2">
+      <RouteChangeRequest change={routeChange} disabled={!!updatesPaused} vehicleClass={booking.vehicleClass}/>
       {/* Map */}
       <div className="relative rounded-xl overflow-hidden border bg-gradient-to-br from-amber-50 via-orange-50 to-amber-100 dark:from-amber-950/30 dark:via-orange-950/30 dark:to-amber-900/30 aspect-[16/10]">
         <LiveTrackingMap
           showLiveStatus={!terminal}
           vehicleClass={booking.vehicleClass}
+          currentRoute={routeChange.latest?.currentRoute?.coordinates ?? routeChange.approved?.route.coordinates}
+          proposedRoute={routeChange.latest?.status === 'PENDING' ? routeChange.latest.route.coordinates : undefined}
           pickup={pickup}
           dropoff={dropoff}
           rider={

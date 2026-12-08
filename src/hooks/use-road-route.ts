@@ -5,7 +5,7 @@ import { loadLeaflet } from "@/lib/customer-map";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { requestRoadRoute, roadRouteKey, type RoadPoint, type RoadRoute } from "@/lib/road-route";
 
-export function useRoadRoute(mapRef: RefObject<Map | null>, ready: boolean, pickup: RoadPoint, dropoff: RoadPoint, extraPoints: (RoadPoint | null)[], mapVersion = 0, vehicleClass = 'SEDAN', manuallyPanned?: RefObject<boolean>, routeColor = "#ea580c") {
+export function useRoadRoute(mapRef: RefObject<Map | null>, ready: boolean, pickup: RoadPoint, dropoff: RoadPoint, extraPoints: (RoadPoint | null)[], mapVersion = 0, vehicleClass = 'SEDAN', manuallyPanned?: RefObject<boolean>, routeColor = "#ea580c", currentPath?: RoadPoint[]) {
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{ key: string; route?: RoadRoute; error?: string } | null>(null);
   const extras = useRef(extraPoints);
@@ -17,7 +17,8 @@ export function useRoadRoute(mapRef: RefObject<Map | null>, ready: boolean, pick
     let cancelled = false;
     let line: Polyline | null = null;
     void Promise.all([
-      requestRoadRoute({ lat: pickup.lat, lng: pickup.lng }, { lat: dropoff.lat, lng: dropoff.lng }, vehicleClass),
+      currentPath ? Promise.resolve({ path: currentPath, warnings: [] }) :
+        requestRoadRoute({ lat: pickup.lat, lng: pickup.lng }, { lat: dropoff.lat, lng: dropoff.lng }, vehicleClass),
       loadLeaflet(),
     ]).then(([route, L]) => {
       if (cancelled) return;
@@ -31,7 +32,7 @@ export function useRoadRoute(mapRef: RefObject<Map | null>, ready: boolean, pick
       if (!cancelled) setState({ key, error: (error instanceof Error ? error.message : "Road route unavailable.") + ' Pickup and drop-off pins are still shown.' });
     });
     return () => { cancelled = true; line?.remove(); };
-  }, [mapRef, ready, pickup.lat, pickup.lng, dropoff.lat, dropoff.lng, key, vehicleClass, manuallyPanned, routeColor]);
+  }, [mapRef, ready, pickup.lat, pickup.lng, dropoff.lat, dropoff.lng, key, vehicleClass, manuallyPanned, routeColor, currentPath]);
   const current = state?.key === key ? state : null;
   return {
     loading: ready && !current,

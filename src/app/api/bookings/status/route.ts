@@ -50,6 +50,7 @@ async function get(req: NextRequest) {
       select: { dispatch: { select: dispatchSelect },
         id: true, refCode: true, type: true, status: true, updatedAt: true,
         createdAt: true, cancellationReason: true, scheduledAt: true, dropoffLabel: true, etaMinutes: true, riderId: true,
+        totalFare: true, distanceKm: true, fareBreakdown: true,
         customerPickupConfirmedAt: true, customerDropoffConfirmedAt: true, matchedAt: true, events: pickupEvents,
         rider: { select: riderSelect },
         // Coordinates are needed only while the tracking dialog is open.
