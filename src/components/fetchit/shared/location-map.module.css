@@ -44,6 +44,11 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .routeReveal {
+    stroke-dasharray: 1;
+    animation: drawRoute 750ms ease-out both;
+  }
+
   .loadingSurface {
     transition: opacity 200ms ease-out;
   }
@@ -51,6 +56,11 @@
   .centerPinLabel {
     animation: appear 160ms ease-out;
   }
+}
+
+@keyframes drawRoute {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
 }
 
 @keyframes appear {

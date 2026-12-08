@@ -261,20 +261,42 @@ export function LocationMap({
         return addEndpointMarker(L, map, position, title, color)
           .bindTooltip(label, { permanent: true, direction: "top", offset: [0, -12], className: styles.markerTooltip });
       });
+      const shouldAnimate = !window.matchMedia(REDUCED_MOTION_QUERY).matches;
       const routeLine = roadPath && roadPath.length >= 2
-        ? L.polyline(roadPath, { color: routeColor, opacity: 0.95, weight: 5, interactive: false }).addTo(map)
+        ? L.polyline(roadPath, {
+          color: routeColor,
+          opacity: 0.95,
+          weight: 5,
+          interactive: false,
+          className: shouldAnimate ? styles.routeReveal : undefined,
+        }).addTo(map)
         : null;
+      routeLine?.getElement()?.setAttribute("pathLength", "1");
+
       const bounds = L.latLngBounds([pickup, dropoff, ...(roadPath ?? [])]);
       const fit = (animate: boolean) => {
         const padding = L.point(Math.min(84, container.clientWidth / 5), Math.min(48, container.clientHeight / 5));
-        map.fitBounds(bounds, { padding, maxZoom: 15, animate });
+        if (animate) map.flyToBounds(bounds, { padding, maxZoom: 15, duration: 0.6 });
+        else map.fitBounds(bounds, { padding, maxZoom: 15, animate: false });
       };
-      fit(!window.matchMedia(REDUCED_MOTION_QUERY).matches);
+      fit(shouldAnimate);
+      let width = container.clientWidth;
+      let height = container.clientHeight;
       const resize = new ResizeObserver(() => {
-        if (container.clientWidth && container.clientHeight) fit(false);
+        const nextWidth = container.clientWidth;
+        const nextHeight = container.clientHeight;
+        if (!nextWidth || !nextHeight || (nextWidth === width && nextHeight === height)) return;
+        width = nextWidth;
+        height = nextHeight;
+        fit(false);
       });
       resize.observe(container);
-      cleanup = () => { resize.disconnect(); routeLine?.remove(); markers.forEach(marker => marker.remove()); };
+      cleanup = () => {
+        resize.disconnect();
+        if (mapRef.current === map) map.stop();
+        routeLine?.remove();
+        markers.forEach(marker => marker.remove());
+      };
     }).catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; cleanup?.(); };
   }, [ready, pickupLat, pickupLng, pickupLabel, dropoffLat, dropoffLng, dropoffLabel, pinColor, roadPath, routeColor]);
