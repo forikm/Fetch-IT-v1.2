@@ -198,7 +198,7 @@
   .pickerSheet {
     display: grid;
     flex: 0 1 auto;
-    max-height: 65%;
+    max-height: 55%;
     gap: 0.75rem;
     margin-top: auto;
     padding-bottom: max(1.125rem, env(safe-area-inset-bottom));
@@ -289,16 +289,6 @@
   .stage:has(.mapViewport) .tripSheet {
     max-height: 54%;
     flex: 0 1 auto;
-  }
-
-  .reviewStage .mapFrame {
-    flex: none;
-    height: clamp(96px, 21dvh, 184px);
-  }
-
-  .reviewStage:has(.mapViewport) .tripSheet {
-    flex: 1 1 auto;
-    max-height: none;
   }
 
   .footer {

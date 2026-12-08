@@ -1106,7 +1106,7 @@ function BookingForm({
         </div>
       ) : (
       <>
-      <div ref={stepContent} role="region" aria-label={stepLabels[step]} tabIndex={-1} className={mobileBooking ? cn(bookingStyles.stage, step === 3 && bookingStyles.reviewStage) : "min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 outline-none sm:px-6"}>
+      <div ref={stepContent} role="region" aria-label={stepLabels[step]} tabIndex={-1} className={mobileBooking ? bookingStyles.stage : "min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 outline-none sm:px-6"}>
       {(!mobileBooking || reviewDraft || (!connected && step < 3) || coverageError || !area) && <div className={mobileBooking ? bookingStyles.notices : "space-y-4"}>
       {reviewDraft && <p role="status" className="text-sm font-medium">Editing {stepLabels[step].toLowerCase()}</p>}
       {!mobileBooking && step === 0 && !reviewDraft && resumingDraft && connected && <p role="status" className="text-sm text-muted-foreground">Draft restored.</p>}
@@ -1159,7 +1159,7 @@ function BookingForm({
             pinColor="#bd4c1d"
             confirmLabel="Use this drop-off"
             className={mobileBooking ? bookingStyles.mapFrame : undefined}
-            mapClassName={mobileBooking ? bookingStyles.mapViewport : "h-56"}
+            mapClassName={mobileBooking ? bookingStyles.mapViewport : "h-[clamp(16rem,42dvh,30rem)]"}
             renderPickerPanel={mobileBooking && step === 1 ? panel => pickerPanel("dropoff", panel) : undefined}
             pickerButtonClassName={bookingStyles.primaryAction}
             onConfirm={place => { selectPlace("dropoff", place); advanceLocation("dropoff"); }}
