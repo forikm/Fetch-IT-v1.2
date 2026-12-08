@@ -23,7 +23,7 @@ export default function PickupQrCode({ bookingId, otp, expiresAt }: { bookingId:
           bgColor="#ffffff" fgColor="#000000" role="img" aria-label="Your ride pickup QR code"
           className="h-auto max-w-full" />
       </div>
-      <p className="text-sm text-muted-foreground">Let your driver scan this QR, or tell them the code below.</p>
+      <p className="text-sm text-muted-foreground">Show the QR or tell your driver the code.</p>
       <Button type="button" className="min-h-12" variant="ghost" onClick={saveImage}>Save pickup QR image</Button>
     </div>
   );

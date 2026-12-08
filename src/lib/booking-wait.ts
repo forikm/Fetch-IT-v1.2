@@ -16,8 +16,8 @@ export function bookingPaymentFeedback(booking: Pick<WaitingBooking, "type" | "s
     kind: "cash" as const, method: "Cash", label: booking.status === "CANCELLED" ? "No payment due" : booking.type === "RIDE" ? "Pay your driver at drop-off" : "Pay at drop-off",
   };
   if (!method || !isDemoPayment(method)) return null;
-  const label = booking.paymentStatus === "REFUNDED" ? "Test refund recorded"
-    : booking.paymentStatus === "PAID" ? "Test payment received" : null;
+  const label = booking.paymentStatus === "REFUNDED" ? "Simulated refund"
+    : booking.paymentStatus === "PAID" ? "Simulated payment received" : null;
   return label ? { kind: "online" as const, method: PAYMENT_METHOD_LABEL[method as PaymentMethod], label } : null;
 }
 
@@ -27,10 +27,8 @@ export function cancelledBookingFeedback(booking: Pick<WaitingBooking, "status" 
   const refunded = bookingPaymentFeedback(booking)?.kind === "online" && booking.paymentStatus === "REFUNDED";
   const person = booking.type === "RIDE" ? "driver" : "rider";
   return {
-    title: refunded ? "Test refund recorded" : expired ? "Booking expired" : "Booking cancelled",
-    message: expired ? `No ${person} accepted before the booking expired.`
-      : refunded ? "Your booking was cancelled." : null,
-    expired,
+    title: expired ? "Booking expired" : "Booking cancelled",
+    message: expired ? `No ${person} accepted.` : null,
     refunded,
   };
 }
@@ -46,29 +44,29 @@ export function bookingWaitFeedback(booking: WaitingBooking, now: number) {
   const scheduled = Date.parse(booking.scheduledAt ?? "");
   const created = Date.parse(booking.createdAt);
   if (booking.status === "PENDING" && Number.isFinite(scheduled) && scheduled > now) {
-    return { kind: "scheduled", title: "Pickup is scheduled", message: "A " + person + " can accept this booking when pickup is due.", wait: null };
+    return { kind: "scheduled", title: "Pickup scheduled", message: "Matching starts at pickup time.", wait: null };
   }
   const start = Math.max(Number.isFinite(created) ? created : now, Number.isFinite(scheduled) ? scheduled : 0);
   const elapsed = Math.max(0, now - start);
   const minutes = Math.floor(elapsed / 60_000);
   const remaining = Math.max(0, Math.ceil((requestExpiresAt(booking).getTime() - now) / 60_000));
-  const deadline = remaining ? `Booking expires in about ${remaining} min` : "Checking if the booking expired…";
+  const deadline = remaining ? `Expires in about ${remaining} min` : "Checking expiry…";
   const subject = booking.type === "RIDE" ? "Driver" : "Rider";
   const wait = minutes < 1 ? "Waiting less than a minute" : "Waiting " + minutes + (minutes === 1 ? " minute" : " minutes");
   if (booking.status === "MATCHED") return {
     kind: "offered", title: subject + " matched",
-    message: `We’re waiting for the ${person} to accept.`, wait, deadline,
+    message: `Waiting for the ${person} to accept.`, wait, deadline,
   };
   if (booking.riderReleasedAt) return {
     kind: "replacement", title: subject + " cancelled",
-    message: `We’re looking for another ${person}.`, wait, deadline,
+    message: `Find another ${person} or cancel.`, wait, deadline,
   };
   if (booking.dispatch?.phase === "SEARCHING") return {
-    kind: "matching", title: "Finding a " + person, message: "We’re looking near your pickup.", wait, deadline,
+    kind: "matching", title: "Finding a " + person, message: "Searching near your pickup.", wait, deadline,
   };
   return elapsed >= LONG_BOOKING_WAIT_MS ? {
     kind: "long", title: "No " + person + " has accepted yet",
-    message: "We’re still looking near your pickup.", wait, deadline,
+    message: "Still searching near your pickup.", wait, deadline,
   } : {
     kind: "waiting", title: "Finding a " + person,
     message: null, wait, deadline,

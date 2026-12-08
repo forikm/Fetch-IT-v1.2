@@ -39,15 +39,15 @@ export function EmailCodeForm({ purpose, email, initialChallenge, onSend, onConf
   async function send() {
     await run(async () => {
       const next = await onSend(); setChallenge(next); setCode(""); setReadyAt(Date.now() + next.retryAfter * 1000);
-      setNotice(purpose === "reset" ? "If this email has an account, check your inbox and spam for the new code." : "Use the newest code. Check spam if it hasn’t arrived.");
+      setNotice(purpose === "reset" ? "If you have an account, check your inbox or spam for the code." : "Check spam if the code doesn’t arrive.");
     });
   }
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     await run(async () => {
-      if (!challenge || !/^[0-9]{6}$/.test(code)) throw new Error("Enter the six-digit code from your email.");
+      if (!challenge || !/^[0-9]{6}$/.test(code)) throw new Error("Enter the six-digit code.");
       if (purpose === "reset" && !validNewPassword(password)) throw new Error(PASSWORD_REQUIREMENT);
-      if (purpose === "reset" && password !== confirmation) throw new Error("The passwords do not match.");
+      if (purpose === "reset" && password !== confirmation) throw new Error("Passwords don’t match.");
       await onConfirm(challenge.challengeId, code, purpose === "reset" ? password : undefined);
       setCode(""); setPassword(""); setConfirmation("");
     });
@@ -58,7 +58,7 @@ export function EmailCodeForm({ purpose, email, initialChallenge, onSend, onConf
       <div className="space-y-2"><Label htmlFor={`${purpose}-code`}>Six-digit code</Label>
         <Input id={`${purpose}-code`} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
           inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required disabled={busy || !expires} aria-describedby={`${purpose}-code-expiry`} />
-        <p id={`${purpose}-code-expiry`} className="text-xs text-muted-foreground">{expires ? "Codes expire after 10 minutes." : <span role="status">Code expired. Request a new one.</span>}</p>
+        <p id={`${purpose}-code-expiry`} className="text-xs text-muted-foreground">{expires ? "Valid for 10 minutes." : <span role="status">Code expired. Resend it.</span>}</p>
         <Button type="button" variant="ghost" size="sm" onClick={send} disabled={busy || wait > 0}>{wait ? `Resend in ${wait}s` : "Resend code"}</Button>
       </div>
       {purpose === "reset" && <>

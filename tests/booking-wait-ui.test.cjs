@@ -26,9 +26,9 @@ const logic = compile("src/lib/booking-wait.ts", {
 const element = (type, props) => ({ type, props });
 const nodes = node => !node || typeof node !== "object" ? [] : Array.isArray(node) ? node.flatMap(nodes) : [node, ...nodes(node.props?.children)];
 
-function harness({ online = true, paused = false, released = false } = {}) {
+function harness({ online = true, paused = false, released = false, paymentMethod = "CASH", paymentStatus } = {}) {
   const booking = {
-    id: "one", type: "RIDE", status: "PENDING", paymentMethod: "CASH", totalFare: 85,
+    id: "one", type: "RIDE", status: "PENDING", paymentMethod, paymentStatus, totalFare: 85,
     createdAt: new Date(Date.now() - 60_000).toISOString(), riderReleasedAt: released ? new Date().toISOString() : null,
   };
   let index = 0;
@@ -77,7 +77,8 @@ test("live status is displayed without a manual update button", () => {
 test("paused and offline views retain the reconnect message without a manual update button", () => {
   for (const online of [true, false]) {
     const tree = harness({ online, paused: true }).render();
-    assert.match(tree.find(node => node.type === "article").props.message, /Booking updates paused/);
+    assert.equal(tree.find(node => node.type === "article").props.label, "Updates paused");
+    assert.equal(tree.find(node => node.type === "article").props.message, "Reconnect for updates.");
     assert.equal(tree.some(node => node.type === "button"), false);
   }
 });
@@ -92,4 +93,17 @@ test("a released driver still offers keep looking and cancellation", () => {
   const update = { status: "CANCELLED" };
   tree.find(node => node.type === "cancel-booking").props.onCancelled(update);
   assert.deepEqual(updates, [update]);
+});
+
+test("cancelled bookings present the refund and no-charge note in the single status card", () => {
+  const tree = harness({ paymentMethod: "DEMO_MAYA", paymentStatus: "REFUNDED" }).render("CANCELLED");
+  const cards = tree.filter(node => node.type === "article");
+  assert.equal(cards.length, 1);
+  assert.equal(cards[0].props.title, "Booking cancelled");
+  assert.equal(cards[0].props.message, null);
+  const text = nodes(cards[0]).flatMap(node => [node.props?.children].flat().filter(value => typeof value === "string"));
+  assert.equal(text.filter(value => value === "Simulated refund").length, 1);
+  assert(text.includes("Maya"));
+  assert(text.includes("No money was charged."));
+  assert.equal(tree.some(node => node.props?.["aria-label"] === "Booking payment"), false);
 });

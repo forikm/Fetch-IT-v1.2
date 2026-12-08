@@ -25,7 +25,7 @@ export function HostedCheckoutControls({ checkoutId, customerId, draftId, bookin
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Could not check the Xendit test payment.");
+      if (!response.ok) throw new Error(data.error || "Couldn’t check payment. Try again.");
       if (action === "start" && data.checkoutUrl) {
         window.location.assign(data.checkoutUrl);
         return;
@@ -36,7 +36,7 @@ export function HostedCheckoutControls({ checkoutId, customerId, draftId, bookin
       }
       else router.refresh();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not check the Xendit test payment.");
+      setError(failure instanceof Error ? failure.message : "Couldn’t check payment. Try again.");
     } finally {
       running.current = false;
       setBusy(false);
@@ -69,9 +69,9 @@ export function HostedCheckoutControls({ checkoutId, customerId, draftId, bookin
       {busy ? "Contacting Xendit…" : "Continue to Xendit test checkout"}
     </Button>}
     {canCheck && <Button className="w-full" variant={canStart ? "outline" : "default"} disabled={busy} onClick={() => void submit("check")}>
-      Check test payment status
+      Check payment status
     </Button>}
-    {waiting && <p role="status" className="text-sm text-muted-foreground">Waiting for Xendit to confirm the test payment. You can check again.</p>}
+    {waiting && <p role="status" className="text-sm text-muted-foreground">Waiting for Xendit confirmation.</p>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
   </div>;
 }

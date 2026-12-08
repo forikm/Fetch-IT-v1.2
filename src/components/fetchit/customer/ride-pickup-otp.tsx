@@ -8,7 +8,7 @@ import dynamic from "next/dynamic";
 import { PickupQrFallback } from "./pickup-qr-fallback";
 
 const PickupQrCode = dynamic(() => import("./pickup-qr-code"), {
-  loading: () => <p role="status" className="text-sm text-muted-foreground">Loading pickup QR… Use the code below in the meantime.</p>,
+  loading: () => <p role="status" className="text-sm text-muted-foreground">Loading QR. You can use the code below.</p>,
 });
 
 // Mounted only while an accepted ride awaits boarding. Unmounting clears the
@@ -44,7 +44,7 @@ export function RidePickupOtp({ bookingId, driverAtPickup }: { bookingId: string
 
   return (
     <div className="space-y-2 border-t pt-3">
-        {(driverAtPickup || otp) && <p className="text-sm text-muted-foreground">Check the plate above. Share your code in person.</p>}
+        {(driverAtPickup || otp) && <p className="text-sm text-muted-foreground">Check the plate. Share the code in person.</p>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {otp ? <>
           {expiresAt && <PickupQrFallback key={expiresAt}><PickupQrCode bookingId={bookingId} otp={otp} expiresAt={expiresAt} /></PickupQrFallback>}

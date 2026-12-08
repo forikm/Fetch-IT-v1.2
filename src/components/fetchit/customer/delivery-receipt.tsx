@@ -68,16 +68,16 @@ export function DeliveryReceipt({ bookingId }: { bookingId: string }) {
     }
   }
 
-  return <section aria-labelledby={fieldId + "-heading"} className="space-y-3 rounded-2xl border bg-card p-4 text-sm">
-    <h3 id={fieldId + "-heading"} className="text-base font-semibold">Parcel receipt</h3>
-    {receipt?.confirmedAt ? <p role="status">You confirmed that your parcel was received.</p>
-      : receipt?.ticketId ? <><p role="status">Your delivery report was sent to Fetch-It Support.</p><Button asChild variant="outline"><Link href={"/help?ticket=" + encodeURIComponent(receipt.ticketId)}>View support request</Link></Button></>
+  return <section aria-labelledby={fieldId + "-heading"} className="space-y-3 rounded-2xl border bg-card p-4 text-sm" aria-busy={busy}>
+    <h3 id={fieldId + "-heading"} className="text-base font-semibold" aria-live="polite">
+      {receipt?.confirmedAt ? "Receipt confirmed" : receipt?.ticketId ? "Problem reported" : reporting && available ? "Report a problem" : receipt && available ? "Did your parcel arrive in good condition?" : "Parcel receipt"}
+    </h3>
+    {receipt?.confirmedAt ? null
+      : receipt?.ticketId ? <Button asChild variant="outline"><Link href={"/help?ticket=" + encodeURIComponent(receipt.ticketId)}>View support request</Link></Button>
       : !available ? <p>Reconnect to confirm receipt or report a problem.</p>
-      : receipt ? <>
-        <p className="text-muted-foreground">Your rider marked this parcel delivered. Did you receive it in good condition?</p>
-        {reporting ? <form className="space-y-3" onSubmit={event => { event.preventDefault(); void respond("REPORT"); }}>
+      : receipt ? (reporting ? <form className="space-y-3" onSubmit={event => { event.preventDefault(); void respond("REPORT"); }}>
           <Label htmlFor={fieldId}>What happened?</Label>
-          <Textarea id={fieldId} value={message} onChange={event => setMessage(event.target.value)} disabled={busy} minLength={10} maxLength={1800} required placeholder="Describe what is missing, damaged, or incorrect." />
+          <Textarea id={fieldId} value={message} onChange={event => setMessage(event.target.value)} disabled={busy} minLength={10} maxLength={1800} required placeholder="What was missing, damaged, or wrong?" />
           <div className="flex flex-wrap gap-2">
             <Button disabled={busy || message.trim().length < 10}>{busy ? "Sending report…" : "Send report"}</Button>
             <Button type="button" variant="outline" disabled={busy} onClick={() => { setReporting(false); setError(""); }}>Back</Button>
@@ -85,8 +85,7 @@ export function DeliveryReceipt({ bookingId }: { bookingId: string }) {
         </form> : <div className="flex flex-wrap gap-2">
           <Button type="button" disabled={busy} onClick={() => void respond("CONFIRM")}>{busy ? "Confirming…" : "Confirm receipt"}</Button>
           <Button type="button" variant="outline" disabled={busy} onClick={() => { setReporting(true); setError(""); }}>Report a problem</Button>
-        </div>}
-      </> : !error && <p role="status">Checking your delivery response…</p>}
-    {available && error && <div className="space-y-2"><p role="alert" className="text-destructive">{error}</p><Button type="button" variant="outline" onClick={() => { setError(""); setReceipt(null); setReload(count => count + 1); }}>Refresh receipt status</Button></div>}
+        </div>) : !error && <p role="status">Checking receipt status…</p>}
+    {available && error && <div className="space-y-2"><p role="alert" className="text-destructive">{error}</p><Button type="button" variant="outline" onClick={() => { setError(""); setReceipt(null); setReload(count => count + 1); }}>Retry</Button></div>}
   </section>;
 }

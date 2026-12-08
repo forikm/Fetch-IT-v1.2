@@ -122,8 +122,8 @@ export function NotificationInbox({ onBooking }: { onBooking: (id: string, type:
       <DialogHeader className="min-h-9 justify-center text-left"><DialogTitle>Notifications</DialogTitle><DialogDescription className="sr-only">Booking and support notifications, grouped by service.</DialogDescription></DialogHeader>
       {error && <p role="alert" className="text-sm text-destructive">{error} <button className="underline" onClick={() => void refresh()}>Retry</button></p>}
       <p role="status" className="sr-only">{feedback}</p>
-      {busy && <SlowRequestFeedback message="Still saving your changes…"/>}
-      {!online && <p role="status" className="text-sm text-muted-foreground">You’re offline. Saved notifications may be out of date.</p>}
+      {busy && <SlowRequestFeedback message="Still saving…"/>}
+      {!online && <p role="status" className="text-sm text-muted-foreground">Offline · Saved notifications</p>}
       <Tabs className={motionStyles.inboxTabs} value={category} onValueChange={value => setCategory(value as NotificationCategory)}>
         <TabsList aria-label="Notification categories" className="grid h-auto w-full grid-cols-3 gap-1 sm:h-auto">
           {NOTIFICATION_CATEGORIES.map(key => {
@@ -187,7 +187,7 @@ export function NotificationInbox({ onBooking }: { onBooking: (id: string, type:
         <DialogContent className="rounded-2xl sm:max-w-sm">
           <DialogHeader className="min-h-9 justify-center text-left">
             <DialogTitle>Dismiss all notifications?</DialogTitle>
-            <DialogDescription>Clears Deliveries, Rides, and Support from this inbox. Your bookings and conversations are kept.</DialogDescription>
+            <DialogDescription>Clears all three inbox tabs.</DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button type="button" variant="outline" autoFocus onClick={() => setConfirmDismissAll(false)}>Cancel</Button>

@@ -109,7 +109,7 @@ export function NewSupportRequest({ booking, onCreated }: { booking?: SupportBoo
               {matchingBookings.map(b => <option key={b.id} value={b.id}>{b.refCode}{b.createdAt ? ` · ${new Date(b.createdAt).toLocaleDateString()}` : ""}{b.pickupLabel && b.dropoffLabel ? ` · ${b.pickupLabel} → ${b.dropoffLabel}` : ""}</option>)}
             </select>
             {bookingError && <p role="alert" className="text-sm text-destructive">{bookingError} <button type="button" disabled={bookingBusy || busy} className="underline" onClick={() => void loadBookings()}>Try again</button></p>}
-            {bookingsLoaded && !bookingError && matchingBookings.length === 0 && <p role="status" className="rounded-xl bg-muted/50 p-3 text-sm">No {topic.bookingType === "RIDE" ? "rides" : "deliveries"} found{bookingCursor ? " on this page." : ". Choose Account or app for help without a booking."}</p>}
+            {bookingsLoaded && !bookingError && matchingBookings.length === 0 && <p role="status" className="rounded-xl bg-muted/50 p-3 text-sm">No {topic.bookingType === "RIDE" ? "rides" : "deliveries"}{bookingCursor ? " on this page." : ". Choose Account or app for general help."}</p>}
             {bookingCursor && <Button type="button" variant="outline" size="sm" disabled={bookingBusy || busy} onClick={() => void loadBookings(undefined, bookingCursor)}>{bookingBusy ? "Loading…" : "Load older bookings"}</Button>}
           </>}
         </div>}
@@ -118,7 +118,7 @@ export function NewSupportRequest({ booking, onCreated }: { booking?: SupportBoo
           <Label htmlFor={`${formId}-message`}>Message</Label>
           <p id={`${formId}-prompt`} className="text-sm leading-relaxed text-muted-foreground">{issue.prompt}</p>
           <Textarea id={`${formId}-message`} rows={4} minLength={10} maxLength={maxLength} required disabled={busy} aria-describedby={`${formId}-prompt ${formId}-privacy ${formId}-message-hint`} value={draft.message} onChange={e => save({ ...draft, message: e.target.value })} />
-          <p id={`${formId}-privacy`} className="text-sm text-muted-foreground">Leave out passwords, verification codes, payment details, and ID documents.</p>
+          <p id={`${formId}-privacy`} className="text-sm text-muted-foreground">Keep passwords, codes, payment details, and IDs private.</p>
           <p id={`${formId}-message-hint`} className="text-xs text-muted-foreground">
             {draft.message.length > maxLength ? "Shorten your message to fit the limit." : showCount ? `${(maxLength - draft.message.length).toLocaleString()} characters left` : draft.message.length > 0 && draft.message.trim().length < 10 ? "Enter at least 10 characters." : null}
           </p>

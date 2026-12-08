@@ -114,7 +114,7 @@ test("verified login with an unfinished profile reveals the phone field and can 
   await app.nodes().find(node => node.type === "form" && node.props.onSubmit).props.onSubmit({ preventDefault() {} }); app.render();
   assert.equal(app.state.user, null);
   const phone = app.nodes().find(node => node.props?.id === "verification-phone"); assert(phone);
-  assert(app.nodes().some(node => node.props?.children === "Finish setting up your account"));
+  assert(app.nodes().some(node => node.props?.children === "Add your phone number"));
   phone.props.onChange({ target: { value: "09171234567" } }); app.render();
   await app.nodes().find(node => node.type === "Button" && Array.isArray(node.props.children) && node.props.children.includes("Continue")).props.onClick(); app.render();
   assert.equal(app.requests[1].body.phone, "+639171234567"); assert.equal(app.state.user.id, "new-customer");
@@ -265,6 +265,6 @@ test("reset-link recovery works without a signed-in session when email codes are
   await app.nodes().find(node => node.props?.children === "Send password reset link").props.onClick(); app.render();
   await new Promise(resolve => setImmediate(resolve)); app.render();
   assert.deepEqual(app.requests, ["firebase-reset-email"]);
-  assert(app.nodes().some(node => node.props?.role === "status" && /If this email has an account/.test(node.props.children)));
+  assert(app.nodes().some(node => node.props?.role === "status" && /If you have an account/.test(node.props.children)));
   assert.equal(app.state.user, null);
 });

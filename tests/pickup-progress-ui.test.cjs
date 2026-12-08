@@ -10,7 +10,8 @@ function fixture(file,component,request,props={}){
  const react={useState:value=>{const i=index++;if(!(i in slots))slots[i]=value;return[slots[i],next=>{slots[i]=typeof next==="function"?next(slots[i]):next;}];},useRef:value=>refs[refIndex++]??={current:value}};
  const exports={};const code=ts.transpileModule(fs.readFileSync(file,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
  new Function("exports","require","fetch",code)(exports,name=>{
-  if(name==="react")return react;if(name==="react/jsx-runtime")return jsx;
+  if(name==="react")return react;if(name==="react/jsx-runtime"){const render=(type,props)=>typeof type==="function"?type(props):jsx.jsx(type,props);return{jsx:render,jsxs:render};}
+  if(name==="./booking-feedback-card")return{BookingFeedbackCard:({title,message,children})=>jsx.jsxs("section",{children:[title,message,children]})};
   if(name==="@/hooks/use-online-status")return{useOnlineStatus:()=>true};
   if(name==="@/hooks/use-visible-poll")return{useVisiblePoll:(_,callback)=>{poll=callback;}};
   if(name==="@/lib/customer-request")return{customerResponse:async response=>{const data=await response.json();if(!response.ok)throw Error(data.error);return data;}};
@@ -33,8 +34,8 @@ test("a late pickup response cannot undo a newer driver arrival report",async()=
  const app=fixture(path.join(root,"src/components/fetchit/customer/pickup-progress.tsx"),"CustomerPickupProgress",()=>++count===1?new Promise(resolve=>{release=resolve;}):Response.json({pickupProgress:{stage:"ARRIVED",at:new Date().toISOString()}}));
  app.render();const old=app.poll();await app.poll();
  release(Response.json({pickupProgress:{stage:"HEADING",at:new Date().toISOString()}}));await old;
- assert.match(text(app.render()),/Driver reports arrival at pickup/);
- assert.match(text(app.render()),/Share your pickup code only when you meet/);
+ assert.match(text(app.render()),/Driver at pickup/);
+ assert.match(text(app.render()),/Share your code in person/);
 });
 
 test("failed pickup polls report errors to the backoff scheduler for both apps",async()=>{
@@ -47,7 +48,7 @@ test("failed pickup polls report errors to the backoff scheduler for both apps",
 test("manual retries handle a second network failure without an unhandled rejection",async()=>{
  for(const compact of [true,false]){
   const app=fixture(path.join(root,"src/components/fetchit/customer/pickup-progress.tsx"),"CustomerPickupProgress",()=>Promise.reject(Error("Network unavailable")),{compact});app.render();await assert.rejects(app.poll());
-  nodes(app.render()).find(n=>n.type==="button"&&n.props.children==="Retry pickup progress").props.onClick();await flush();assert.match(text(app.render()),/Network unavailable/);
+  nodes(app.render()).find(n=>n.type==="button"&&n.props.children==="Retry").props.onClick();await flush();assert.match(text(app.render()),/Network unavailable/);
  }
 });
 

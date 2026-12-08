@@ -38,7 +38,10 @@ function load(h, overrides = {}) {
     "@/hooks/use-booking-updates": { useBookingUpdates: () => ({ lastChecked: null, offline: false }) },
     "@/hooks/use-customer-overlay-history": { useCustomerOverlayHistory() {} },
     "@/hooks/use-tracking-updates": { useTrackingUpdates() {} },
-    "@/lib/booking-wait": { isAwaitingAcceptance: status => ["PENDING", "MATCHED"].includes(status), mergeBookingUpdate: (a, b) => ({ ...a, ...b }) },
+    "@/hooks/use-booking-route-change": { useBookingRouteChange: () => ({ latest: null, approved: null }) },
+    "@/lib/route-change-types": { routeChangeLeg: () => null },
+    "@/lib/booking-status-query": { isActiveBooking: status => !["DELIVERED", "CANCELLED"].includes(status) },
+    "@/lib/booking-wait": { isAwaitingAcceptance: status => ["PENDING", "MATCHED"].includes(status), bookingPaymentFeedback: () => null, mergeBookingUpdate: (a, b) => ({ ...a, ...b }) },
     "@/lib/offline-data": { readSnapshot: () => null, saveSnapshot() {} },
     "../shared/history-filters": { HistoryFilters: "HistoryFilters", emptyHistoryFilter: { query: "", status: "", from: "", to: "" } },
     "@/lib/customer-booking-ui": { customerStatusLabel: status => status, formatPeso: value => `₱${value}`, locationUpdateLabel: () => "", routeTimeLabel: () => "" },
@@ -104,7 +107,8 @@ test("switching tabs shows only the destination cache and warns only when the re
   toolbar(tree).props.onTab("active");
   tree = render();
   assert.equal(toolbar(tree).props.tab, "active");
-  assert.equal(toolbar(tree).props.showBook, true);
+  assert.equal(typeof toolbar(tree).props.onBook, "function");
+  assert.equal(tree.find(node => node.type === "BookingEmptyState").props.offline, false);
   assert(!tree.some(node => node.type === "BookingHistoryRow" || node.type === "CustomerBookingCard"));
   assert(!text(tree).includes("Saved · updated"));
   await flush();
@@ -122,6 +126,30 @@ test("switching tabs shows only the destination cache and warns only when the re
   requests[0].resolve({ ...snapshot(requests[0].path), cached: false });
   await flush();
   assert.match(text(render()), /Saved · updated/);
+});
+
+test("an empty cached list keeps the active empty state until a refresh actually needs the cache", async () => {
+  const h = hooks();
+  const snapshot = { data: { bookings: [], nextCursor: null }, savedAt: Date.now() };
+  let finish;
+  const app = load(h, {
+    "@/lib/offline-data": { readSnapshot: () => snapshot },
+    "@/lib/offline-bookings": { readCustomerBooking: () => new Promise(resolve => { finish = resolve; }) },
+  });
+  app.store.bookingsTab = "active";
+  const render = () => {
+    h.reset();
+    const tree = nodes(app.CustomerDashboard({ bookingType: "DELIVERY" }));
+    h.effects();
+    return tree.find(node => node.type === "BookingEmptyState");
+  };
+  assert.equal(render().props.offline, false);
+  await flush();
+  assert.equal(render().props.offline, false);
+
+  finish({ ...snapshot, cached: true });
+  await flush();
+  assert.equal(render().props.offline, true);
 });
 
 test("completed history loads full proof details before opening the proof view", async () => {
@@ -163,18 +191,23 @@ test("leaving history aborts proof loading and ignores a late response", async (
   assert(!text(app.render()).includes("Delivery completed"));
 });
 
-test("completed proof comes first, defers its map until expanded, and explains missing photos", () => {
+test("completed delivery leads with parcel receipt and keeps proof, route, and payment secondary", () => {
   const h = hooks(), app = load(h);
   const tree = nodes(app.TrackingView({ booking, onClose() {}, onUpdated() {} }));
-  const route = tree.find(n => n.type === "details");
+  const layout = tree.find(n => n.type === "BookingActions").props.completedDelivery;
+  const details = nodes(layout.details);
+  assert.equal(layout.receipt.type, "DeliveryReceipt");
+  const sections = details.filter(n => n.type === "details");
+  const [proof, route] = sections;
+  assert(!proof.props.open);
   assert.equal(route.props.open, false);
-  assert(tree.findIndex(n => n.type === "Card") < tree.indexOf(route));
-  assert.match(text(tree), /No photo recorded for this delivery/);
-  assert(!tree.some(n => n.props?.label === "View delivery photo"));
-  assert(!tree.some(n => n.type === "LiveTrackingMap"));
+  assert(!text(tree).includes("Back to bookings"));
+  assert.match(text(details), /No delivery photo/);
+  assert(!details.some(n => n.type === "DeliveryPhotoPreview"));
+  assert(!details.some(n => n.type === "LiveTrackingMap"));
   route.props.onToggle({ currentTarget: { open: true } }); h.reset();
-  const expanded = nodes(app.TrackingView({ booking, onClose() {}, onUpdated() {} }));
-  assert.equal(expanded.find(n => n.type === "LiveTrackingMap").props.showLiveStatus, false);
+  const expanded = app.TrackingView({ booking, onClose() {}, onUpdated() {} });
+  assert.equal(nodes(expanded.props.completedDelivery.details).find(n => n.type === "LiveTrackingMap").props.showLiveStatus, false);
   h.reset();
   const active = nodes(app.TrackingView({ booking: { ...booking, status: "IN_TRANSIT" }, onClose() {}, onUpdated() {} }));
   assert.equal(active.find(n => n.type === "BookingTimeline").props.compact, true);

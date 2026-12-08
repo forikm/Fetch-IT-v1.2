@@ -50,7 +50,7 @@ export function NotificationSettings() {
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {!preferences.browser && <details className="text-sm text-muted-foreground">
       <summary className="min-h-12 cursor-pointer rounded-lg py-3 focus-visible:outline-2 focus-visible:outline-ring">Set up alerts</summary>
-      <p>Allow notifications to get updates when Fetch-It is closed. On iPhone or iPad, open Fetch-It from your Home Screen first.</p>
+      <p>Allow alerts to get updates when the app is closed. On iPhone or iPad, open Fetch-It from your Home Screen first.</p>
     </details>}
   </div>;
 }

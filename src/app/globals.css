@@ -60,8 +60,10 @@
   /* Primary: warm amber/orange */
   --primary: var(--customer-primary);
   --primary-foreground: oklch(0.99 0.005 90);
-  --secondary: #e7eee7;
-  --secondary-foreground: #24483c;
+  --customer-theme-secondary: #e7eee7;
+  --customer-theme-secondary-foreground: #24483c;
+  --secondary: var(--customer-theme-secondary);
+  --secondary-foreground: var(--customer-theme-secondary-foreground);
   --muted: #eeefe8;
   --muted-foreground: #58675f;
   --accent: #e7eee7;
@@ -90,13 +92,15 @@
   --customer-background-target: #191d24;
   --customer-card: #232a34;
   --customer-primary: #ffae78;
-  --foreground: #f0f3f7;
+  --customer-theme-secondary: #2c3542;
+  --customer-theme-secondary-foreground: #f0f3f7;
+  --foreground: var(--customer-theme-secondary-foreground);
   --card-foreground: var(--foreground);
   --popover: #2b333f;
   --popover-foreground: var(--foreground);
   --primary-foreground: #2a1b13;
-  --secondary: #2c3542;
-  --secondary-foreground: var(--foreground);
+  --secondary: var(--customer-theme-secondary);
+  --secondary-foreground: var(--customer-theme-secondary-foreground);
   --muted: #29313d;
   --muted-foreground: #b1bdca;
   --accent: #343f4d;

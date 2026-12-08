@@ -189,12 +189,23 @@ test("completion reminders name the driver and can be dismissed", () => {
     "@/lib/store": { useAppStore: select => select({ offlineAccess: false }) },
     "@/components/ui/button": components, "@/components/ui/dialog": components,
     "@/lib/customer-request": customerRequest, "@/lib/payment-policy": { customerPaymentVisible: () => false },
+    "@/lib/customer-booking-ui": { formatPeso: value => String(value) },
     "./booking-rating-form": components, "./customer-payment-card": components, "./support-center": components,
   });
   const booking = { ...base, status: "DELIVERED", rider: { name: "Ramerto Santos" } };
   const render = () => { h.reset(); return nodes(BookingActions({ booking, completionReminder: true, onDismissReminder: () => dismissed++ })); };
+  for (const type of ["RIDE", "DELIVERY"]) {
+    h.reset();
+    const actions = nodes(BookingActions({ booking: { ...booking, type } }));
+    const rate = actions.find(node => node.type === "Button" && node.props.children === "Rate Ramerto Santos");
+    assert.equal(rate.props["data-service-kind"], type);
+    assert.match(rate.props.className, /service-primary/);
+  }
   let tree = render();
-  tree.find(node => node.type === "Button" && node.props.children === "Rate Ramerto Santos").props.onClick();
+  const reminderRate = tree.find(node => node.type === "Button" && node.props.children === "Rate Ramerto Santos");
+  assert.equal(reminderRate.props["data-service-kind"], "RIDE");
+  assert.match(reminderRate.props.className, /service-primary/);
+  reminderRate.props.onClick();
   tree = render();
   assert(tree.some(node => node.type === "DialogTitle" && node.props.children === "Rate Ramerto Santos"));
   tree.find(node => node.type === "Button" && node.props.children === "Dismiss").props.onClick();

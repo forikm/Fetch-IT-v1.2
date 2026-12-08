@@ -91,6 +91,7 @@ function bookingRoute({ owner = "customer-a", type = "DELIVERY", status = "DELIV
   };
   const route = load("src/app/api/bookings/[id]/route.ts", {
     "@/lib/db-data": dto,
+    "@/lib/customer-booking-pickup": { customerBookingEvents: {}, bookingWithPickupStage: booking => booking },
     "@/lib/db": { db: { booking: { findUnique: async () => booking } } },
     "@/lib/customer-access": { ...errors, requireCustomer: async () => ({ uid: "customer-a", role: "CUSTOMER" }) },
     "@/lib/ticket": { omitTicket: ({ ticketId, ...publicBooking }) => publicBooking },
@@ -139,41 +140,23 @@ function hooks() {
 }
 const components = new Proxy({}, { get: (_, key) => String(key) });
 
-test("clicking the photo preview opens the full image and Close returns to the booking", () => {
-  const h = hooks(); let open = false;
+test("a single photo action opens the full image only on demand", () => {
+  const h = hooks();
   const { DeliveryPhotoPreview } = load("src/components/fetchit/customer/delivery-photo-preview.tsx", {
     react: h.react, "@/components/ui/button": components, "@/components/ui/dialog": components,
-    "../shared/slow-request-feedback": {SlowRequestFeedback: "SlowRequestFeedback"},
+    "../shared/slow-request-feedback": { SlowRequestFeedback: "SlowRequestFeedback" },
   });
   const src = "/api/bookings/booking-a/proof/proof-a/photo";
-  const render = () => { h.reset(); return nodes(DeliveryPhotoPreview({src, bookingRef:"REF-A", open, onOpenChange:value=>{open=value;}})); };
-  const preview = render().find(node => node.props?.onEnlarge);
-  preview.props.onEnlarge();
-  const tree = render();
-  assert.equal(tree.find(node => node.type === "Dialog").props.open, true);
-  assert.equal(tree.find(node => node.props?.full).props.src, src);
-  tree.find(node => node.props?.children === "Close photo").props.onClick(); assert.equal(open,false);
-});
-
-test("the Photo proof chip itself opens the image preview", () => {
-  const h = hooks();
-  const { TrackingView } = load("src/components/fetchit/customer/customer-dashboard.tsx", new Proxy({
-    react: h.react,
-    "@/lib/customer-booking-ui": { customerStatusLabel: () => "Delivered", locationUpdateLabel: () => "", routeTimeLabel: () => "" },
-    "@/lib/booking-wait": load("src/lib/booking-wait.ts", { "./job-expiry": load("src/lib/job-expiry.ts") }),
-    "@/lib/utils": { cn: (...values) => values.join(" ") },
-  }, { get(target, key) {
-    if (key in target) return target[key];
-    return new Proxy({}, { get: (_, name) => name === "useTrackingUpdates" ? () => {} : String(name) });
-  }, getOwnPropertyDescriptor() { return { configurable: true, enumerable: true }; } }),
-  "\nexports.TrackingView = TrackingView;");
-  const booking = { id: "booking-a", refCode: "REF-A", type: "DELIVERY", status: "DELIVERED", etaMinutes: null, rider: null,
-    deliveryProofs: [{ id: "proof-a", proofType: "PHOTO", photoUrl: "/api/bookings/booking-a/proof/proof-a/photo" }] };
-  const render = () => { h.reset(); return nodes(TrackingView({ booking, onClose() {}, onUpdated() {} })); };
+  const render = () => { h.reset(); return nodes(DeliveryPhotoPreview({ src, bookingRef: "REF-A" })); };
   let tree = render();
-  const chip = tree.find(node => node.props?.label === "View delivery photo");
-  assert.equal(chip.props.ok, true);
-  chip.props.onClick();
+  const dialog = tree.find(node => node.type === "Dialog");
+  assert.equal(dialog.props.open, false);
+  assert(tree.some(node => node.type === "DialogTrigger" && node.props.children.props.children.some(child => typeof child === "string" && child.trim() === "View delivery photo")));
+  assert(!tree.some(node => node.props?.src === src));
+  dialog.props.onOpenChange(true);
   tree = render();
-  assert.equal(tree.find(node => node.type === "DeliveryPhotoPreview").props.open, true);
+  assert.equal(tree.find(node => node.type === "Dialog").props.open, true);
+  assert(tree.some(node => node.props?.src === src));
+  tree.find(node => node.type === "Dialog").props.onOpenChange(false);
+  assert(!render().some(node => node.props?.src === src));
 });

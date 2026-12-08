@@ -18,7 +18,7 @@ export function authErrorCode(error: unknown): string {
 export function customerAuthMessage(error: unknown): string {
   switch (authErrorCode(error)) {
     case "auth/email-already-in-use":
-      return "This email has an account. Sign in with its password to continue or resend verification.";
+      return "This email already has an account. Sign in to continue.";
     case "auth/invalid-credential":
     case "auth/wrong-password":
     case "auth/user-not-found":
@@ -28,15 +28,15 @@ export function customerAuthMessage(error: unknown): string {
     case "auth/weak-password":
       return "Choose a stronger password.";
     case "auth/network-request-failed":
-      return "Could not connect to Firebase. Check your connection and try again.";
+      return "Couldn’t connect. Check your connection and retry.";
     case "auth/too-many-requests":
       return "Too many attempts. Please wait before trying again.";
     case "auth/operation-not-allowed":
-      return "Email/password signup is unavailable. Please contact support.";
+      return "Sign-up is unavailable. Contact support.";
     case "auth/invalid-api-key":
     case "auth/app-not-authorized":
     case "auth/unauthorized-domain":
-      return "The sign-in service is not configured for this app. Please contact support.";
+      return "Sign-in is unavailable. Contact support.";
     default:
       return error instanceof Error ? error.message : "Something went wrong. Please try again.";
   }

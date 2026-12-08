@@ -45,7 +45,7 @@ export function CustomerRideConfirmations({ ride, disabled = false, onUpdated }:
       if (data.booking?.id !== ride.id || !data.booking[field]) throw new Error(fallback);
       if (controller.signal.aborted) return;
       onUpdated(data.booking); setConfirming(null); outcome = "confirmed";
-      setNotice(action === "PICKUP" ? "Pickup confirmed. Your driver can start the trip." : "Arrival confirmed. Your driver can complete the ride after payment is confirmed.");
+      setNotice(action === "PICKUP" ? "Pickup confirmed. Your driver can start the trip." : "Arrival confirmed. Confirm payment to finish the ride.");
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (uncertain) {
@@ -87,27 +87,27 @@ export function CustomerRideConfirmations({ ride, disabled = false, onUpdated }:
   const stageValid = confirming === "PICKUP" ? !pickupConfirmed : confirming === "DROPOFF" && pickupConfirmed && ride.status === "IN_TRANSIT" && !arrived;
   const title = !pickupConfirmed ? "Are you on board?" : arrived ? "Arrival confirmed" : ride.status === "PICKED_UP" ? "Pickup confirmed" : "On the way to drop-off";
   const message = !pickupConfirmed ? "Confirm after boarding the correct vehicle."
-    : arrived ? "Your driver can complete the ride after payment is confirmed."
-    : ride.status === "PICKED_UP" ? "Your driver can now start the trip."
-    : "Confirm when you’ve reached your booked drop-off and can safely get out.";
+    : arrived ? "Confirm payment to finish the ride."
+    : ride.status === "PICKED_UP" ? "Your driver can start the trip."
+    : "Confirm once you reach your drop-off.";
 
   return <section aria-label="Your ride confirmations" className="space-y-3 rounded-2xl border border-primary/30 bg-primary/5 p-4">
     <div><h3 className="font-semibold">{title}</h3><p className="mt-1 text-sm text-muted-foreground">{message}</p></div>
     {action && <Button type="button" className="min-h-12 w-full" disabled={disabled || busy} onClick={() => { setConfirming(action); setError(""); setNotice(""); }}>
       {action === "PICKUP" ? "I’m on board" : "I’ve arrived at drop-off"}
     </Button>}
-    {disabled && action && <p role="status" className="text-sm text-muted-foreground">Reconnect and wait for current ride details before confirming.</p>}
+    {disabled && action && <p role="status" className="text-sm text-muted-foreground">Reconnect to confirm.</p>}
     {notice && <p role="status" className="text-sm">{notice}</p>}
     {error && <div role="alert" className="space-y-2 text-sm text-destructive"><p>{error}</p><Button type="button" variant="outline" className="min-h-12" disabled={disabled || busy} onClick={refresh}>Refresh ride</Button></div>}
     <Dialog open={!!confirming && stageValid} onOpenChange={open => { if (!open && !pending.current) setConfirming(null); }}>
       <DialogContent showCloseButton={!busy} onEscapeKeyDown={event => { if (pending.current) event.preventDefault(); }} onInteractOutside={event => { if (pending.current) event.preventDefault(); }}>
         <DialogHeader><DialogTitle>{confirming === "PICKUP" ? "Confirm you’re on board?" : "Confirm arrival at drop-off?"}</DialogTitle>
-          <DialogDescription>{confirming === "PICKUP" ? "Confirm only after boarding the correct vehicle. This lets your driver start the trip." : `Confirm only after reaching ${ride.dropoffLabel}. Payment confirmation is a separate step.`}</DialogDescription>
+          <DialogDescription>{confirming === "PICKUP" ? "Check the plate before confirming." : `Confirm when you reach ${ride.dropoffLabel}. Payment is separate.`}</DialogDescription>
         </DialogHeader>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         {notice && <p role="status" className="text-sm">{notice}</p>}
         <DialogFooter><Button type="button" variant="outline" className="min-h-12" autoFocus disabled={busy} onClick={() => setConfirming(null)}>Not yet</Button>
-          <Button type="button" className="min-h-12" disabled={disabled || busy || !stageValid} onClick={() => confirming ? confirm(confirming) : undefined}>{busy ? "Saving confirmation…" : confirming === "PICKUP" ? "Confirm pickup" : "Confirm drop-off"}</Button>
+          <Button type="button" className="min-h-12" disabled={disabled || busy || !stageValid} onClick={() => confirming ? confirm(confirming) : undefined}>{busy ? "Confirming…" : confirming === "PICKUP" ? "Confirm pickup" : "Confirm drop-off"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

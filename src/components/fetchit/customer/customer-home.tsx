@@ -96,8 +96,8 @@ export function CustomerHome() {
               <RewardsStore userId={userId} wallet={rewards} onExchange={applyWallet} />
             </div>
           )}
-          <p className="mt-3 text-sm text-[#d6e7dc]">Earn 1 point per completed booking paid in cash, across all vehicles.</p>
-          {rewardStatus !== "connected" && <p role="status" className="mt-2 text-sm text-[#d6e7dc]">{rewards?.enabled ? "Showing your saved point balance." : rewardStatus === "checking" ? "Loading point balance…" : "Point balance unavailable."}</p>}
+          <p className="mt-3 text-sm text-[#d6e7dc]">Earn 1 point per completed cash booking.</p>
+          {rewardStatus !== "connected" && <p role="status" className="mt-2 text-sm text-[#d6e7dc]">{rewards?.enabled ? "Saved points balance." : rewardStatus === "checking" ? "Loading point balance…" : "Point balance unavailable."}</p>}
         </section>
       </div>
     </section>

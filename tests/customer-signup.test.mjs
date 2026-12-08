@@ -35,7 +35,7 @@ test("failed verification preserves the created account and reports the actual d
   assert.equal(result.user, user);
   assert.equal(result.verificationError, networkError);
   assert.equal(user.displayName, "New Customer");
-  assert.match(customerAuthMessage(result.verificationError), /connect to Firebase/);
+  assert.match(customerAuthMessage(result.verificationError), /Check your connection/);
   assert.doesNotMatch(customerAuthMessage(result.verificationError), /account|registered/);
 });
 
@@ -113,7 +113,7 @@ test("verification quota failure can be retried without another account being cr
 });
 
 test("disabled signup and configuration errors are distinct from account collisions", () => {
-  assert.match(customerAuthMessage(failure("auth/operation-not-allowed")), /signup is unavailable/);
-  assert.match(customerAuthMessage(failure("auth/invalid-api-key")), /not configured/);
+  assert.match(customerAuthMessage(failure("auth/operation-not-allowed")), /Sign-up is unavailable/);
+  assert.match(customerAuthMessage(failure("auth/invalid-api-key")), /Sign-in is unavailable/);
   assert.match(customerAuthMessage(failure("auth/invalid-email")), /valid email/);
 });

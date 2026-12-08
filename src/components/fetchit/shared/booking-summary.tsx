@@ -27,7 +27,7 @@ export function BookingSummary({ booking, onRepeat, onDetails, onUpdated, onCanc
         <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">From {booking.pickupLabel}</p>
       </div>
     </div>
-    {!hasPaymentSummary && <div className="flex flex-wrap items-center justify-between gap-2">
+    {!hasPaymentSummary && booking.status !== "CANCELLED" && <div className="flex flex-wrap items-center justify-between gap-2">
       {!hasFeedback && <StatusBadge status={booking.status} type={booking.type} />}
       <span className="text-base font-semibold tabular-nums">{formatPeso(booking.totalFare)}</span>
     </div>}
@@ -35,7 +35,7 @@ export function BookingSummary({ booking, onRepeat, onDetails, onUpdated, onCanc
     {completedDelivery && <DeliveryReceipt key={booking.id} bookingId={booking.id} />}
     <BookingWaitStatus key={booking.id} booking={booking} updatesPaused={updatesPaused} readOnly={offlineAccess} onCancelled={onCancelled} onUpdated={onUpdated} showPayment showAccepted />
     {!["DELIVERED", "CANCELLED"].includes(booking.status) && online && !offlineAccess && <Button className="min-h-12 w-full" onClick={onDetails}>Track booking</Button>}
-    <div className="flex flex-wrap gap-2">{["DELIVERED", "CANCELLED"].includes(booking.status) && <Button className="min-h-12" size="sm" variant="outline" onClick={onRepeat}>Book again</Button>}{["DELIVERED", "CANCELLED"].includes(booking.status) && !completedDelivery && booking.riderId && online && !offlineAccess && <Button className="min-h-12" size="sm" variant="outline" onClick={onDetails}>View booking details</Button>}</div>
+    <div className="flex flex-wrap gap-2">{["DELIVERED", "CANCELLED"].includes(booking.status) && <Button className="min-h-12" size="sm" variant="outline" onClick={onRepeat}>Book again</Button>}{["DELIVERED", "CANCELLED"].includes(booking.status) && !completedDelivery && booking.riderId && online && !offlineAccess && <Button className="min-h-12" size="sm" variant="outline" onClick={onDetails}>View route</Button>}</div>
     <BookingActions booking={booking} hidePayment={hasPaymentSummary} />
   </div>;
 }

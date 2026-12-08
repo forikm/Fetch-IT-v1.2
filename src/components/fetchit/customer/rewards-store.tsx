@@ -150,7 +150,7 @@ export function RewardsStore({ userId, wallet, onExchange }: { userId: string; w
                 <div className="rounded-2xl bg-muted px-4 py-8 text-center">
                   <Tickets aria-hidden="true" className="mx-auto mb-3 size-7 text-muted-foreground" strokeWidth={1.5} />
                   <p className="font-semibold">No vouchers yet</p>
-                  <p className="mt-1 text-sm text-muted-foreground">Vouchers you exchange for will appear here.</p>
+
                 </div>
               ) : (
                 <ul className="divide-y">

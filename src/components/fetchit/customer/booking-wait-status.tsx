@@ -47,9 +47,6 @@ export function BookingWaitStatus({ booking, updatesPaused = false, onUpdated, o
   const totalFare = booking.totalFare;
   const showPaymentCard = showPayment && payment && totalFare !== undefined &&
     (waiting || booking.status === "ACCEPTED" || !!ended);
-  const feedbackLabel = feedback?.kind === "offered" ? "Awaiting acceptance"
-    : feedback?.kind === "scheduled" ? "Scheduled"
-    : replacement ? "Finding a replacement" : "Booking requested";
   const actions = feedback && (onCancelled || showReplacementChoice) && <div className={`${styles.actions} grid gap-2 ${showPayment ? "[&>button]:w-full" : "sm:flex sm:flex-wrap"}`}>
     {showReplacementChoice && <Button type="button" className="min-h-12" onClick={() => setAcknowledgedRelease(booking.riderReleasedAt ?? null)}>Keep looking</Button>}
     {onCancelled && <CancelBooking bookingId={booking.id} readOnly={readOnly || offlineAccess} refundAmount={refundAvailable ? totalFare : undefined} onCancelled={update => { onUpdated(update); onCancelled(); }} />}
@@ -60,10 +57,10 @@ export function BookingWaitStatus({ booking, updatesPaused = false, onUpdated, o
   return <>
     {feedback && <BookingFeedbackCard
       title={title ?? feedback.title}
-      label={paused ? "Updates paused" : feedbackLabel}
-      message={paused ? "Booking updates paused. Reconnect for the latest status." : replacement && !showReplacementChoice
-        ? refundAvailable ? "Your payment stays with this booking." : "We’ll update you when there’s a match."
-        : showReplacementChoice && refundAvailable ? `${feedback.message} Your payment stays with this booking.` : feedback.message}
+      label={paused ? "Updates paused" : undefined}
+      message={paused ? "Reconnect for updates." : replacement && !showReplacementChoice
+        ? refundAvailable ? "Your payment stays with this booking." : null
+        : showReplacementChoice && refundAvailable ? "Your payment stays if you keep looking." : feedback.message}
       icon={feedback.kind === "offered" ? Car : feedback.kind === "scheduled" ? CalendarClock : showReplacementChoice ? AlertTriangle : Search}
       tone={showReplacementChoice ? "warning" : undefined}
       searching={!paused && feedback.kind !== "scheduled" && feedback.kind !== "offered" && !showReplacementChoice}
@@ -72,12 +69,21 @@ export function BookingWaitStatus({ booking, updatesPaused = false, onUpdated, o
       {!paused && "deadline" in feedback && <p className="text-xs text-muted-foreground">{feedback.deadline}</p>}
       {!showPayment && actions}
     </BookingFeedbackCard>}
-    {accepted && <BookingFeedbackCard title={booking.type === "RIDE" ? "Driver accepted" : "Rider accepted"} label="Booking accepted" message={`Your ${person} accepted your booking.`} icon={CircleCheck} />}
-    {ended && showPayment && <BookingFeedbackCard title={ended.title} label={ended.refunded ? ended.expired ? "Booking expired" : "Booking cancelled" : undefined} message={ended.message} icon={ended.refunded ? Undo2 : AlertTriangle} tone={ended.refunded ? undefined : "warning"} />}
-    {showPaymentCard && <section aria-label="Booking payment" className={`${styles.card} space-y-2.5`}>
+    {accepted && <BookingFeedbackCard title={booking.type === "RIDE" ? "Driver accepted" : "Rider accepted"} icon={CircleCheck} />}
+    {ended && showPayment && <BookingFeedbackCard title={ended.title} message={ended.message} icon={ended.refunded ? Undo2 : AlertTriangle} tone={ended.refunded ? undefined : "warning"}>
+      {payment && <div className="space-y-1 border-t pt-3 text-sm">
+        {payment.kind === "cash" ? <p className="font-medium">{payment.label}</p> : <>
+          <p className="flex flex-wrap justify-between gap-x-3 gap-y-1">
+            <span className="font-medium">{payment.label}</span>
+            <span>{totalFare !== undefined && formatPeso(totalFare) + " · "}{payment.method}</span>
+          </p>
+          <p className="text-xs text-muted-foreground">No money was charged.</p>
+        </>}
+      </div>}
+    </BookingFeedbackCard>}
+    {showPaymentCard && !ended && <section aria-label="Booking payment" className={`${styles.card} space-y-2.5`}>
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 text-sm font-semibold"><Wallet className="size-4" aria-hidden="true" /> Payment</h3><strong className="text-xl font-semibold tabular-nums">{formatPeso(totalFare)}</strong></div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 text-sm"><span className={payment.kind === "online" ? `${styles.paid} font-medium` : "font-medium"}>{payment.label}</span><span className="text-muted-foreground">{payment.method}</span></div>
-      {ended?.refunded && <p className="text-xs text-muted-foreground">Full fare and booking fee. No real money was charged.</p>}
     </section>}
     {showPayment && actions}
   </>;

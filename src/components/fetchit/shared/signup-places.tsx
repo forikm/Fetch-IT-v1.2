@@ -94,14 +94,14 @@ export function SignupPlaces() {
     <main className={styles.layout}>
       <aside className={styles.illustration}>
         <div className={styles.intro}>
-          <p className="text-[10px] font-semibold tracking-[.2em] text-[#627069]">A FEW FAMILIAR PLACES</p>
-          <h2 className="mt-5 text-[44px] font-semibold leading-[1.08] tracking-[-.05em]">Your everyday.<br />A little closer.</h2>
-          <p className="mt-4 max-w-xs text-sm leading-6 text-[#627069]">Less time typing addresses.<br />More time getting on with your day.</p>
+          <p className="text-[10px] font-semibold tracking-[.2em] text-[#627069]">SAVED PLACES</p>
+          <h2 className="mt-5 text-[44px] font-semibold leading-[1.08] tracking-[-.05em]">Home and frequent stops</h2>
+          <p className="mt-4 max-w-xs text-sm leading-6 text-[#627069]">Save addresses for rides and deliveries.</p>
         </div>
         <SignupJourney step={step} />
         <div className={styles.caption}>
           <BookmarkCheck className="size-5 shrink-0" aria-hidden="true" />
-          <p>Your places, ready when you are.<br /><span className="text-[#627069]">Choose them again for rides and deliveries.</span></p>
+          <p>Choose a saved address when you book.</p>
         </div>
       </aside>
       <section className={styles.panel} aria-label="Set up your saved places">
@@ -112,13 +112,12 @@ export function SignupPlaces() {
           </li>)}
         </ol>
         <div key={step} className={styles.step}>
-          <p className="mb-3 text-[10px] font-semibold uppercase tracking-[.18em] text-primary">{step === 2 ? "READY WHEN YOU ARE" : `MAKE IT YOURS · STEP ${step + 1} OF 2`}</p>
-          <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold leading-tight tracking-[-.04em] outline-none sm:text-4xl">{isHome ? "Where do you live?" : step === 1 ? "Where do you usually go?" : "Your places. All set."}</h1>
-          <p className="mt-3 text-sm leading-6 text-muted-foreground">{isHome ? "Save your home address for faster deliveries and ride bookings." : step === 1 ? "Work, school, or your favorite stop. Save a frequent destination for future rides and deliveries." : "Check your addresses below. You can change them anytime in Settings → Saved places."}</p>
+          <h1 ref={heading} tabIndex={-1} className="text-3xl font-semibold leading-tight tracking-[-.04em] outline-none sm:text-4xl">{isHome ? "Save home" : step === 1 ? "Save another place" : "Review saved places"}</h1>
+          <p className="mt-3 text-sm leading-6 text-muted-foreground">{step === 2 ? "Edit these anytime in Saved places." : step === 1 ? "Try work, school, or a frequent stop." : "Pick your home address."}</p>
 
           {step < 2 ? <form className="mt-6 space-y-5" onSubmit={event => {
             event.preventDefault();
-            if (!current.place) { setError("Choose an address from the suggestions or confirm a pin on the map."); return; }
+            if (!current.place) { setError("Pick a search result or confirm the map pin."); return; }
             if (!isHome && (!draft.destinationName.trim() || draft.destinationName.trim().toLowerCase() === "home")) { setError("Give this destination a name other than Home."); return; }
             go(step + 1);
           }}>
@@ -148,7 +147,7 @@ export function SignupPlaces() {
             <div className="pt-3"><Button size="lg" className="w-full" onClick={() => finish(true)}>{draft.home.place || draft.destination.place ? "Save places & continue" : "Let’s get moving"}<ArrowRight aria-hidden="true" /></Button></div>
             <Button variant="ghost" size="sm" onClick={() => go(1)}><ArrowLeft aria-hidden="true" />Back</Button>
           </div>}
-          <p className="mt-5 text-center text-[11px] leading-5 text-muted-foreground">Optional setup. Saved for your account on this device.<br />You can change these anytime in Saved places.</p>
+          <p className="mt-5 text-center text-[11px] leading-5 text-muted-foreground">Optional. Places are saved on this device.</p>
         </div>
       </section>
     </main>
@@ -159,7 +158,7 @@ function ReviewPlace({ name, value, onEdit }: { name: string; value: PlaceDraft;
   const Icon = name === "Home" ? Home : name === "School" ? School : BriefcaseBusiness;
   return <div className={styles.addressCard}>
     <span className={styles.icon}><Icon className="size-5" aria-hidden="true" /></span>
-    <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{name}</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{value.place?.label ?? "Not added yet. You can add this later."}</p>{value.place && value.details && <p className="mt-1 text-xs text-muted-foreground">{value.details}</p>}</div>
+    <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{name}</p><p className="mt-1 text-xs leading-5 text-muted-foreground">{value.place?.label ?? "Not added"}</p>{value.place && value.details && <p className="mt-1 text-xs text-muted-foreground">{value.details}</p>}</div>
     <Button size="icon" variant="ghost" aria-label={`${value.place ? "Edit" : "Add"} ${name}`} onClick={onEdit}><Pencil aria-hidden="true" /></Button>
   </div>;
 }
@@ -193,7 +192,7 @@ function PlacePicker({ value, isHome, onChange }: { value: PlaceDraft; isHome: b
   return <div className="space-y-3">
     <div className="space-y-2"><Label htmlFor="setup-address">{isHome ? "Home address" : "Destination address"}</Label>
       <PlaceAutocompleteInput id="setup-address" describedBy="setup-address-help" placeholder="Search street, building, or area" value={value.text} onTextChange={text => onChange({ text, place: null })} onChange={place => { setLocationError(""); onChange({ place, text: place.label }); }} />
-      <p id="setup-address-help" className="text-[11px] leading-5 text-muted-foreground">Choose a search suggestion, or move the map and confirm your pin.</p>
+      <p id="setup-address-help" className="text-[11px] leading-5 text-muted-foreground">Pick a search result or drop a pin.</p>
     </div>
     <Button type="button" variant="outline" className="w-full" disabled={locating} onClick={() => void locateCurrentAddress()}>{locating ? <FetchItLoader className="size-4" /> : <LocateFixed aria-hidden="true" />}{locating ? "Finding your location…" : "Use my current location"}</Button>
     {locationError && <p role="alert" className="text-xs text-destructive">{locationError}</p>}

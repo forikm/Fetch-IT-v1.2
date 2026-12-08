@@ -1,7 +1,7 @@
 "use client";
 import { RideSosButton } from "./ride-sos-button";
 import { BookingWaitStatus } from "./booking-wait-status";
-import { isAwaitingAcceptance } from "@/lib/booking-wait";
+import { bookingPaymentFeedback, isAwaitingAcceptance } from "@/lib/booking-wait";
 import { CustomerPickupProgress } from "./pickup-progress";
 import { CustomerRideConfirmations } from "./ride-confirmations";
 import { RiderProfile } from "../shared/rider-profile";
@@ -33,7 +33,8 @@ export function RideTrackingView({ ride, onClose, onUpdated, onCancelled, readOn
   const routeChange = useBookingRouteChange(ride.id, active && !!ride.riderId);
   const awaitingAcceptance = isAwaitingAcceptance(status);
   const showConfirmation = status === "PICKED_UP" || status === "IN_TRANSIT";
-  const showPayment = customerPaymentVisible(ride.type, status, ride.customerDropoffConfirmedAt);
+  const hasPaymentSummary = (awaitingAcceptance || status === "ACCEPTED" || status === "CANCELLED") && !!bookingPaymentFeedback(ride);
+  const showPayment = !hasPaymentSummary && customerPaymentVisible(ride.type, status, ride.customerDropoffConfirmedAt);
   const { location: customerLocation, message: locationMessage, canRetry: canRetryLocation, retry: retryLocation } = useRideLocation(active);
   useTrackingUpdates<Booking>(ride.id, onUpdated);
   return <div data-service-kind="RIDE" className="flex min-h-0 flex-1 flex-col">
@@ -87,7 +88,7 @@ export function RideTrackingView({ ride, onClose, onUpdated, onCancelled, readOn
         <div className="space-y-4 pb-4"><div className="space-y-3"><p className="flex justify-between gap-3"><span>Fare · {ride.passengers} {ride.passengers === 1 ? "passenger" : "passengers"}</span><strong>{formatPeso(ride.totalFare)}</strong></p>{ride.etaMinutes != null && <p className="text-sm text-muted-foreground">{routeTimeLabel("RIDE")}: about {ride.etaMinutes} min</p>}</div>
         {status !== "CANCELLED" && <BookingTimeline status={status} type="RIDE" confirmations={ride} pickupStage={ride.pickupStage} hideStatus />}
         {ride.rider?.totalDeliveries != null && <dl className="flex justify-between text-sm"><dt>Driver’s completed bookings</dt><dd>{ride.rider.totalDeliveries}</dd></dl>}
-        {!showPayment && <BookingActions booking={ride} readOnly={readOnly} />}
+        {!showPayment && <BookingActions booking={ride} readOnly={readOnly} hidePayment={hasPaymentSummary} />}
         {status === "ACCEPTED" && <CancelBooking bookingId={ride.id} readOnly={readOnly}
           refundAmount={ride.paymentStatus === "PAID" && ride.paymentMethod && isDemoPayment(ride.paymentMethod) ? ride.totalFare : undefined}
           onCancelled={update => { onUpdated(update); onCancelled?.(); }} />}

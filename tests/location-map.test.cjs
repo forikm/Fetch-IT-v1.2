@@ -14,7 +14,7 @@ function createFixture() {
   const slots = [];
   const effects = new Map(), listeners = new Map(), attributions = new Set(["OpenStreetMap"]);
   const calls = [];
-  let queue = [], index = 0, tileReady, center;
+  let queue = [], index = 0, tileReady, center, zoom;
   const container = {
     clientWidth: 390, clientHeight: 260,
     addEventListener(name, listener) { listeners.set(name, listener); },
@@ -23,8 +23,8 @@ function createFixture() {
   const map = {
     getContainer: () => container,
     getCenter: () => center,
-    stop: () => map,
-    setView(point) { center = point; calls.push({ type: "center", point }); return map; },
+    getZoom: () => zoom,
+    setView(point, level) { center = point; zoom = level; calls.push({ type: "center", point, zoom }); return map; },
     fitBounds(points) { calls.push({ type: "fit", points }); },
     invalidateSize() {},
     zoomControl: { remove() { assert.fail("Preview removed the zoom control"); } },
@@ -64,9 +64,10 @@ function createFixture() {
     },
     "@/lib/customer-map": {
       loadLeaflet: async () => leaflet,
-      createCustomerMap(_leaflet, _element, start, zoom) {
+      createCustomerMap(_leaflet, _element, start, level) {
         center = start;
-        calls.push({ type: "created", start, zoom });
+        zoom = level;
+        calls.push({ type: "created", start, zoom: level });
         return { map, tiles: { once(_event, handler) { tileReady = handler; } }, dispose() {} };
       },
       addEndpointMarker(_leaflet, _map, point, title, _color, letter) {
@@ -97,13 +98,14 @@ function createFixture() {
     queue.forEach(run => run());
     queue = [];
     await flush();
+    return tree;
   }
   async function mount(props) {
     await render(props);
     tileReady();
-    await render(props);
+    return render(props);
   }
-  return { calls, listeners, attributions, mount, render };
+  return { calls, listeners, attributions, mount, render, chooseZoom: (level) => { zoom = level; } };
 }
 
 test("an empty drop-off picker starts at pickup and keeps a labeled pickup marker when the drop-off changes", async () => {
@@ -117,6 +119,35 @@ test("an empty drop-off picker starts at pickup and keeps a labeled pickup marke
   assert.deepEqual(map.calls.findLast(call => call.type === "center").point, { lat: dropoff.lat, lng: dropoff.lng });
   assert.equal(map.calls.filter(call => call.type === "marker").length, 1);
   assert.equal(map.calls.some(call => call.type === "removed"), false);
+});
+
+test("confirming pickup retains the existing map and zoom before choosing drop-off", async () => {
+  const map = createFixture();
+  const confirmations = [];
+  let confirm;
+  await map.mount({
+    lat: pickup.lat, lng: pickup.lng, selectedLabel: pickup.label, confirmLabel: "Use this pickup",
+    onConfirm: (place, zoom) => confirmations.push({ place, zoom }),
+    renderPickerPanel: panel => { confirm = panel.confirmButton; return null; },
+  });
+  map.chooseZoom(12.5);
+  await confirm.props.onClick();
+  assert.deepEqual(confirmations, [{ place: pickup, zoom: 12.5 }]);
+
+  await map.render({ pickupReference: pickup, confirmLabel: "Use this drop-off", previewDropoffAddress: true, initialZoom: 12.5 });
+  assert.equal(map.calls.filter(call => call.type === "created").length, 1);
+  assert(!map.calls.some(call => call.type === "center"), "the confirmed pickup was already centered");
+
+  await map.render({ pickupReference: pickup, lat: dropoff.lat, lng: dropoff.lng, confirmLabel: "Use this drop-off", initialZoom: 12.5 });
+  assert.deepEqual(map.calls.findLast(call => call.type === "center"), {
+    type: "center", point: { lat: dropoff.lat, lng: dropoff.lng }, zoom: 12.5,
+  });
+});
+
+test("a newly opened drop-off picker starts at the zoom saved from pickup", async () => {
+  const map = createFixture();
+  await map.mount({ pickupReference: pickup, initialZoom: 14.5 });
+  assert.deepEqual(map.calls[0], { type: "created", start: pickup, zoom: 14.5 });
 });
 
 test("route preview keeps zoom enabled and preserves the view when directions arrive after map interaction", async () => {

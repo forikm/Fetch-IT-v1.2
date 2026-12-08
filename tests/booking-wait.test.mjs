@@ -32,7 +32,7 @@ test("an offer awaits acceptance and never claims that the driver is heading to 
   const offered = bookingWaitFeedback({ ...booking, status: "MATCHED" }, now);
   assert.equal(offered.kind, "offered");
   assert.equal(offered.title, "Driver matched");
-  assert.match(offered.message, /waiting for the driver to accept/);
+  assert.match(offered.message, /waiting for the driver to accept/i);
   assert.doesNotMatch(offered.message, /on the way|heading to pickup/);
 });
 
@@ -52,7 +52,13 @@ test("cash expiry and a recorded online test refund have distinct payment feedba
   assert.equal(cancelledBookingFeedback({ ...expired, paymentMethod: "CASH" }).title, "Booking expired");
   assert.equal(bookingPaymentFeedback({ ...expired, paymentMethod: "CASH" }).label, "No payment due");
   assert.equal(cancelledBookingFeedback({ ...expired, paymentMethod: "DEMO_GCASH", paymentStatus: "PAID" }).title, "Booking expired");
-  assert.equal(cancelledBookingFeedback({ ...expired, paymentMethod: "DEMO_GCASH", paymentStatus: "REFUNDED" }).title, "Test refund recorded");
+  const refunded = { ...expired, paymentMethod: "DEMO_GCASH", paymentStatus: "REFUNDED" };
+  assert.equal(cancelledBookingFeedback(refunded).title, "Booking expired");
+  assert.equal(cancelledBookingFeedback(refunded).message, "No driver accepted.");
+  assert.equal(bookingPaymentFeedback(refunded).label, "Simulated refund");
+  const cancelled = { ...refunded, cancellationReason: "Plans changed" };
+  assert.equal(cancelledBookingFeedback(cancelled).title, "Booking cancelled");
+  assert.equal(cancelledBookingFeedback(cancelled).message, null);
 });
 
 test("scheduled requests begin their wait when pickup becomes due", () => {

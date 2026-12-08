@@ -27,7 +27,7 @@ test('a cached photo loaded before hydration does not remain hidden behind a spi
  const h=harness(photo,'ProofImage',{src:'/private-photo'},{complete:true,naturalWidth:500});h.render();await flush();assert.doesNotMatch(text(h.render()),/Loading delivery photo/);assert.doesNotMatch(h.find('img').props.className,/opacity-0/);
 });
 test('failed photo retry creates a new image and can recover without reopening the booking',()=>{
- const h=harness(photo,'ProofImage',{src:'/private-photo'});h.find('img').props.onError();assert.match(text(h.render()),/couldn’t load/);h.find('Button','Retry photo').props.onClick();assert.equal(h.find('img').key,1);h.find('img').props.onLoad();assert.doesNotMatch(text(h.render()),/couldn’t load|Loading delivery photo/);
+ const h=harness(photo,'ProofImage',{src:'/private-photo'});h.find('img').props.onError();assert.match(text(h.render()),/couldn’t load/i);h.find('Button','Retry photo').props.onClick();assert.equal(h.find('img').key,1);h.find('img').props.onLoad();assert.doesNotMatch(text(h.render()),/couldn’t load|Loading delivery photo/);
 });
 test('a failed thumbnail does not prevent the full-size photo from loading independently',()=>{
  const thumb=harness(photo,'ProofImage',{src:'/private-photo',onEnlarge(){}}),full=harness(photo,'ProofImage',{src:'/private-photo',full:true});thumb.find('img').props.onError();full.find('img').props.onLoad();assert.match(text(thumb.render()),/Retry photo/);assert.doesNotMatch(text(full.render()),/Retry photo|Loading delivery photo/);

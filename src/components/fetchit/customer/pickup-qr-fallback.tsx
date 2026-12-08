@@ -8,7 +8,7 @@ export class PickupQrFallback extends Component<{ children: ReactNode }, { faile
   static getDerivedStateFromError() { return { failed: true }; }
   render() {
     return this.state.failed
-      ? <p role="status" className="text-sm text-muted-foreground">Pickup QR is unavailable. Tell your driver the code below.</p>
+      ? <p role="status" className="text-sm text-muted-foreground">QR unavailable. Tell your driver the code below.</p>
       : this.props.children;
   }
 }

@@ -97,7 +97,7 @@ try {
   await page.screenshot({ path: "output/support-ride-desktop.png", fullPage: true });
 
   await choose(page, "Delivery");
-  await choose(page, "Package is missing or marked delivered");
+  await choose(page, "Missing package");
   const deliveryOptions = await page.getByLabel("Which delivery is this about?").textContent();
   assert(deliveryOptions.includes("DEL-100") && !deliveryOptions.includes("RIDE-100"));
   assert.equal(await page.getByLabel("Message", { exact: true }).inputValue(), description, "Changing issue keeps unsent text");
@@ -114,7 +114,7 @@ try {
   await visible(page.getByRole("form", { name: "New support request" }).getByRole("alert"));
   assert.equal(await page.getByLabel("Message", { exact: true }).inputValue(), description, "Failed send keeps draft");
   await page.getByRole("button", { name: "Send request" }).click();
-  await visible(page.getByRole("heading", { name: "Issue with Delivery · Package is missing or marked delivered" }));
+  await visible(page.getByRole("heading", { name: "Delivery · Missing package" }));
   assert.equal(submitted.at(-1).bookingId, "delivery-1");
   assert.equal(submitted.at(-1).issue, "missing");
   await visible(page.getByText("Request sent.", { exact: false }));
@@ -125,7 +125,7 @@ try {
   assert.equal(await page.getByRole("combobox").count(), 0, "Account questions need no booking");
   await page.getByLabel("Message", { exact: true }).fill("The app freezes when I try to change my profile details.");
   await page.getByRole("button", { name: "Send request" }).click();
-  await visible(page.getByRole("heading", { name: "Account or app help · The app is not working" }));
+  await visible(page.getByRole("heading", { name: "Account or app · The app is not working" }));
   assert.equal(submitted.at(-1).bookingId, null);
   tickets[0].status = "RESOLVED";
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
@@ -140,11 +140,11 @@ try {
   const empty = await setup({ width: 390, height: 844 });
   await empty.page.goto(`${base}/help?message=1`);
   await choose(empty.page, "Ride");
-  await choose(empty.page, "I left an item behind");
+  await choose(empty.page, "Lost item");
   await visible(empty.page.getByRole("button", { name: "Try again", exact: true }));
   failBookings = false;
   await empty.page.getByRole("button", { name: "Try again", exact: true }).click();
-  await visible(empty.page.getByText("No rides found.", { exact: false }));
+  await visible(empty.page.getByText("No rides.", { exact: false }));
   assert(await empty.page.getByRole("button", { name: "Send request" }).isDisabled());
   await noOverflow(empty.page);
   assert.deepEqual(errors, [], "No browser runtime errors");

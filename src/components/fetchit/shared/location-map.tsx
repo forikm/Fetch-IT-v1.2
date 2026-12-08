@@ -19,11 +19,13 @@ import type { PlaceValue } from "./place-autocomplete-input";
 import styles from "./location-map.module.css";
 
 const MAP_TILE_TIMEOUT_MS = 15_000;
+const AREA_ZOOM = 13;
+const ADDRESS_ZOOM = 16;
 const ROUTE_ATTRIBUTION = '<a href="https://openrouteservice.org/">© openrouteservice.org by HeiGIT</a>';
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 const PIN_MOTION = "motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-safe:data-[dragging=true]:-translate-y-1.5";
 
-type SettledPin = Coordinates & { draftKey: string; label: string | null };
+type SettledPin = Coordinates & { label: string | null };
 
 function samePosition(a: Coordinates, b: Coordinates) {
   return Math.abs(a.lat - b.lat) < 0.000001 && Math.abs(a.lng - b.lng) < 0.000001;
@@ -61,10 +63,11 @@ export function LocationMap({
   pickerButtonClassName,
   previewDropoffAddress = false,
   selectedLabel,
+  initialZoom,
 }: {
   lat: number | null;
   lng: number | null;
-  onConfirm: (place: { lat: number; lng: number; label: string }) => void;
+  onConfirm: (place: PlaceValue, zoom: number) => void;
   pinColor?: string;
   mapClassName?: string;
   className?: string;
@@ -81,11 +84,13 @@ export function LocationMap({
   pickerButtonClassName?: string;
   previewDropoffAddress?: boolean;
   selectedLabel?: string;
+  initialZoom?: number;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const pinRef = useRef<HTMLDivElement>(null);
   const selectionRevision = useRef(0);
-  const initialCenter = useRef(lat != null && lng != null ? { lat, lng } : pickupReference);
+  const initialView = useRef({ center: lat != null && lng != null ? { lat, lng } : pickupReference, zoom: initialZoom });
+  const lastTarget = useRef(initialView.current.center);
   const adjustedPreview = useRef(false);
   const mapRef = useRef<Map | null>(null);
   const confirmRequest = useRef<AbortController | null>(null);
@@ -111,12 +116,15 @@ export function LocationMap({
   const dropoffLat = routePreview?.dropoff.lat;
   const dropoffLng = routePreview?.dropoff.lng;
   const dropoffLabel = routePreview?.dropoff.label;
-  const draftKey = JSON.stringify([lat, lng, selectedLabel]);
-  const visibleSelection = previewDropoffAddress && !dragging
-    ? settledPin?.draftKey === draftKey
-      ? settledPin
-      : selectedLabel && lat != null && lng != null ? { lat, lng, label: selectedLabel } : null
-    : null;
+  const pickerContext = JSON.stringify([confirmLabel, previewing, lat, lng, selectedLabel, referenceLat, referenceLng]);
+  const [previousPickerContext, setPreviousPickerContext] = useState(pickerContext);
+  if (previousPickerContext !== pickerContext) {
+    setPreviousPickerContext(pickerContext);
+    setSettledPin(null);
+    setConfirming(false);
+  }
+  const savedSelection = selectedLabel && lat != null && lng != null ? { lat, lng, label: selectedLabel } : null;
+  const visibleSelection = previewDropoffAddress && !dragging ? settledPin ?? savedSelection : null;
   // The booking form already explains an invalid selected address. Show a
   // separate message here only when the person drags to an unavailable pin.
   const selectedCoverageError = useMemo(() => area && lat != null && lng != null ? area.serviceAreaMessage(area.serviceAreaIssue({ lat, lng })) : null, [area, lat, lng]);
@@ -128,8 +136,8 @@ export function LocationMap({
     loadLeaflet()
       .then(L => {
         if (cancelled || !containerRef.current) return;
-        const center = initialCenter.current;
-        const result = createCustomerMap(L, containerRef.current, center ?? DEFAULT_MAP_CENTER, center ? 16 : 13, {
+        const { center, zoom } = initialView.current;
+        const result = createCustomerMap(L, containerRef.current, center ?? DEFAULT_MAP_CENTER, zoom ?? (center ? ADDRESS_ZOOM : AREA_ZOOM), {
           touchZoom: "center",
           zoomSnap: 0,
         });
@@ -154,6 +162,11 @@ export function LocationMap({
     };
   }, [attempt]);
 
+  useEffect(() => () => {
+    confirmRequest.current?.abort();
+    confirmRequest.current = null;
+  }, [pickerContext]);
+
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || previewing || !restrictToServiceArea || !area) return;
@@ -173,8 +186,13 @@ export function LocationMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || previewing || centerLat == null || centerLng == null) return;
-    map.stop().setView({ lat: centerLat, lng: centerLng }, 16, { animate: false });
-  }, [ready, previewing, centerLat, centerLng]);
+    const target = { lat: centerLat, lng: centerLng };
+    const currentZoom = map.getZoom();
+    const zoom = !lastTarget.current && initialZoom == null && currentZoom === AREA_ZOOM ? ADDRESS_ZOOM : currentZoom;
+    lastTarget.current = target;
+    // The confirmed pickup is already under the pin. Keep those tiles on screen.
+    if (!samePosition(map.getCenter(), target)) map.setView(target, zoom, { animate: false });
+  }, [ready, previewing, centerLat, centerLng, initialZoom]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -242,7 +260,7 @@ export function LocationMap({
     const dragStart = () => {
       movedByDrag = true;
       cancelLookup();
-      setSettledPin({ lat: lastCenter.lat, lng: lastCenter.lng, draftKey, label: null });
+      setSettledPin({ lat: lastCenter.lat, lng: lastCenter.lng, label: null });
     };
     const moveEnd = () => {
       const { lat: pinLat, lng: pinLng } = map.getCenter();
@@ -256,15 +274,15 @@ export function LocationMap({
         return;
       }
       if (selectedLabel && lat != null && lng != null && samePosition(position, { lat, lng })) {
-        setSettledPin({ ...position, draftKey, label: selectedLabel });
+        setSettledPin({ ...position, label: selectedLabel });
         return;
       }
-      setSettledPin({ ...position, draftKey, label: null });
+      setSettledPin({ ...position, label: null });
       const controller = new AbortController();
       request = controller;
       timer = window.setTimeout(async () => {
         const label = await reverseGeocode(position, controller.signal).catch(() => null);
-        if (!controller.signal.aborted) setSettledPin({ ...position, draftKey, label: label ?? pinnedLocation(position) });
+        if (!controller.signal.aborted) setSettledPin({ ...position, label: label ?? pinnedLocation(position) });
       }, 240);
     };
     map.on("dragstart", dragStart).on("moveend", moveEnd);
@@ -272,7 +290,7 @@ export function LocationMap({
       cancelLookup();
       map.off("dragstart", dragStart).off("moveend", moveEnd);
     };
-  }, [area, draftKey, lat, lng, previewDropoffAddress, previewing, ready, selectedLabel]);
+  }, [area, lat, lng, previewDropoffAddress, previewing, ready, referenceLat, referenceLng, selectedLabel]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -325,8 +343,9 @@ export function LocationMap({
   }, [ready, pickupLat, pickupLng, pickupLabel, dropoffLat, dropoffLng, dropoffLabel, pinColor, roadPath, routeColor]);
 
   function recenter() {
-    const center = centerLat != null && centerLng != null ? { lat: centerLat, lng: centerLng } : null;
-    mapRef.current?.setView(center ?? DEFAULT_MAP_CENTER, center ? 16 : 13, { animate: !window.matchMedia(REDUCED_MOTION_QUERY).matches });
+    const map = mapRef.current;
+    const center = centerLat != null && centerLng != null ? { lat: centerLat, lng: centerLng } : DEFAULT_MAP_CENTER;
+    if (map) map.setView(center, map.getZoom(), { animate: !window.matchMedia(REDUCED_MOTION_QUERY).matches });
   }
 
   async function handleConfirm() {
@@ -343,7 +362,7 @@ export function LocationMap({
 
     const existingLabel = selection?.label ?? (selectedLabel && lat != null && lng != null && samePosition(pos, { lat, lng }) ? selectedLabel : null);
     if (existingLabel) {
-      onConfirm({ ...pos, label: existingLabel });
+      onConfirm({ ...pos, label: existingLabel }, map.getZoom());
       return;
     }
     const controller = new AbortController();
@@ -355,7 +374,7 @@ export function LocationMap({
     confirmRequest.current = null;
     setConfirming(false);
     if (revision !== selectionRevision.current || !samePosition(pos, map.getCenter())) return;
-    onConfirm({ ...pos, label: label ?? pinnedLocation(pos) });
+    onConfirm({ ...pos, label: label ?? pinnedLocation(pos) }, map.getZoom());
   }
 
   const coverageWarning = coverageError && (!sheetPicker || coverageError !== selectedCoverageError) ? coverageError : undefined;
@@ -374,7 +393,7 @@ export function LocationMap({
 
   const map = failed ? (
     <div className="m-4 space-y-3 rounded-xl border bg-muted/30 p-4 text-sm">
-      <p role="alert">The map couldn’t load. Your address is kept.</p>
+      <p role="alert">Couldn’t load the map. Address saved.</p>
       <Button type="button" variant="outline" className="min-h-12" onClick={() => { setFailed(false); setReady(false); setConfirming(false); setAttempt(value => value + 1); }}>Retry map</Button>
     </div>
   ) : (
@@ -431,7 +450,7 @@ export function LocationMap({
       return (
         <>
           <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6">
-            {!failed && <p className="text-sm text-muted-foreground">Drag the map to position the pin.</p>}
+            {!failed && <p className="text-sm text-muted-foreground">Drag the map to move the pin.</p>}
             {coverageWarning && <p role="status" className="text-sm text-destructive">{coverageWarning}</p>}
             {ready && checkingCoverage && (
               <p role="status" className={coverageFailed ? "text-sm text-destructive" : "text-sm text-muted-foreground"}>
@@ -452,7 +471,7 @@ export function LocationMap({
       <div>
         {coverageError && <p role="status" className="mb-2 text-sm text-destructive">{coverageError}</p>}
         {map}
-        {ready && <p className="mt-2 text-xs text-muted-foreground">Move the map to position the pin, then confirm the location below.</p>}
+        {ready && <p className="mt-2 text-xs text-muted-foreground">Move the map, then confirm the pin.</p>}
         {ready && confirmButton}
       </div>
     );

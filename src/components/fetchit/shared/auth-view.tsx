@@ -265,7 +265,7 @@ export function AuthView({ initialMode }: { initialMode: "login" | "signup" }) {
         setFirebaseUid(result.user.uid);
         setPendingName(result.profileError ? { uid: result.user.uid, name: name.trim() } : null);
         if (result.verificationError) {
-          if (!verificationFailure(result.verificationError)) setError(`Your signup is saved, but the verification email could not be sent. ${customerAuthMessage(result.verificationError)}`);
+          if (!verificationFailure(result.verificationError)) setError(`Signup saved. Couldn’t send the email. ${customerAuthMessage(result.verificationError)}`);
         } else {
           setVerificationSent(true);
           setNotice(result.profileError ? "Your name will be saved when you finish signing in." : null);
@@ -333,7 +333,7 @@ export function AuthView({ initialMode }: { initialMode: "login" | "signup" }) {
       setNotice("Check spam if the email hasn’t arrived.");
     } catch (err) {
       if (verificationFailure(err)) return;
-      setError(`The verification email could not be sent. ${customerAuthMessage(err)}`);
+      setError(`Couldn’t send the email. ${customerAuthMessage(err)}`);
     } finally {
       endRequest();
     }
@@ -353,7 +353,7 @@ export function AuthView({ initialMode }: { initialMode: "login" | "signup" }) {
     if (!beginRequest()) return;
     try {
       await sendPasswordResetEmail(getCustomerAuth(), email.trim());
-      setNotice("If this email has an account, check your inbox for a reset link.");
+      setNotice("If you have an account, check your inbox or spam for a reset link.");
     } catch (err) {
       setError(customerAuthMessage(err));
     } finally {
@@ -432,10 +432,10 @@ export function AuthView({ initialMode }: { initialMode: "login" | "signup" }) {
           <Card className="min-w-0 gap-5 border-0 bg-transparent shadow-none">
             <CardHeader className="min-w-0 px-4 sm:px-6">
               <CardTitle className="text-3xl font-semibold tracking-tight">
-                {resetActive ? "Reset your password" : pendingVerification ? emailVerified ? "Finish setting up your account" : "Verify your email" : mode === "login" ? "Sign in" : "Create your account"}
+                {resetActive ? "Reset your password" : pendingVerification ? emailVerified ? "Add your phone number" : "Verify your email" : mode === "login" ? "Sign in" : "Create your account"}
               </CardTitle>
               {pendingMode && !resetActive && (
-                <CardDescription>Continue to your {pendingMode} booking.</CardDescription>
+                <CardDescription>{pendingMode === "ride" ? "Ride booking" : "Delivery booking"}</CardDescription>
               )}
               {pendingVerification && !emailVerified && !EMAIL_CODES_ENABLED && (
                 <CardDescription className="break-words [overflow-wrap:anywhere]">
@@ -458,7 +458,6 @@ export function AuthView({ initialMode }: { initialMode: "login" | "signup" }) {
                 {!EMAIL_CODES_ENABLED && <Button type="button" className="w-full" disabled={loading || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())} onClick={() => void sendResetLink()}>{loading ? "Sending reset link…" : "Send password reset link"}</Button>}
                 {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                 {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
-                <p className="text-xs text-muted-foreground">If this email has an account, check your inbox or spam folder for the reset {EMAIL_CODES_ENABLED ? "code" : "link"}.</p>
                 <Button variant="ghost" className="w-full" disabled={codeBusy || loading} onClick={() => { if (!codePending.current) setResetActive(false); }}>Back to sign in</Button>
               </div> : pendingVerification ? (
                 <div className="space-y-3">
@@ -538,8 +537,8 @@ export function AuthView({ initialMode }: { initialMode: "login" | "signup" }) {
                   >
                     {legacyLogin ? "Back to standard sign in" : "Having trouble signing in?"}
                   </Button>
-                  {legacyLogin && <p role="status" className="rounded-xl bg-muted p-3 text-sm">You’re using sign-in for an existing account created before email verification was introduced. Use that account’s email and password.</p>}
-                  {loginHelp && !legacyLogin && <section aria-label="Sign-in help" className="space-y-3 rounded-xl border p-4 text-sm"><p>Try resetting your password first. If you have an existing account created before email verification was introduced, try its original sign-in below.</p><Button type="button" variant="outline" className="min-h-12 w-full" disabled={loading} onClick={() => { setLegacyLogin(true); setLoginHelp(false); setError(null); }}>Try original account sign-in</Button><Link href="/help#account-access" className="inline-flex min-h-12 items-center underline">More account recovery help</Link></section>}
+                  {legacyLogin && <p role="status" className="rounded-xl bg-muted p-3 text-sm">Use the email and password for your older account.</p>}
+                  {loginHelp && !legacyLogin && <section aria-label="Sign-in help" className="space-y-3 rounded-xl border p-4 text-sm"><p>For an older account, try its original sign-in.</p><Button type="button" variant="outline" className="min-h-12 w-full" disabled={loading} onClick={() => { setLegacyLogin(true); setLoginHelp(false); setError(null); }}>Try original account sign-in</Button><Link href="/help#account-access" className="inline-flex min-h-12 items-center underline">Sign-in help</Link></section>}
                   {(process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_ENABLE_DEMO_SEED === "true") && <div className="border-t pt-3">
                     <Button
                       type="button"
@@ -596,7 +595,7 @@ export function AuthView({ initialMode }: { initialMode: "login" | "signup" }) {
                           onChange={(e) => setPhone(e.target.value)}
                           placeholder="+63 917 000 0000"
                         />
-                        <p className="text-xs text-muted-foreground">Philippine number required (+63).</p>
+                        <p className="text-xs text-muted-foreground">Use 09 or +63.</p>
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="password-su">Password</Label>

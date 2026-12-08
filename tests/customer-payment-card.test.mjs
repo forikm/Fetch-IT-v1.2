@@ -65,7 +65,7 @@ test("cash confirmation displays the exact fare in centavos and sends the confir
   assert.deepEqual(JSON.parse(h.requests.at(-1).body), {});
   finish(Response.json({ booking: { ...record, customerPaidAt: new Date().toISOString(), customerPaidAmount: 89.5, paymentStatus: "PENDING" } }));
   await Promise.all([first, second]);
-  assert.match(text(h.render()), /Waiting for your rider to confirm receipt/);
+  assert.match(text(h.render()), /Waiting for your rider to confirm/);
   assert.doesNotMatch(text(h.render()), /You confirmed.*Paid/);
   assert.equal(h.find("form"), undefined);
 });
@@ -79,7 +79,7 @@ test("a delayed pre-confirmation poll cannot overwrite a newer cash confirmation
   h.setPost(() => Response.json({ booking: { ...cash, customerPaidAt: new Date().toISOString(), customerPaidAmount: 89, paymentStatus: "PENDING" } }));
   await h.find("form").props.onSubmit({ preventDefault() {} });
   stale(Response.json({ booking: cash })); await poll;
-  assert.match(text(h.render()), /Waiting for your rider to confirm receipt/);
+  assert.match(text(h.render()), /Waiting for your rider to confirm/);
 });
 
 test("ride payments use driver wording and cancelled unpaid bookings do not request payment", async () => {
@@ -127,4 +127,4 @@ test("cash mismatches remain under review and matching confirmations show paid",
   assert.equal(paid.find("button", "Confirm cash payment"), undefined);
 });
 
- test("a lost payment acknowledgement checks saved state and never resubmits cash", async () => { const h = harness(); await h.ready(); h.find("button", "Confirm cash payment").props.onClick(); const form = h.find("form"); h.setPost(() => { throw Error("Lost response"); }); h.setGet(() => Response.json({ booking: { ...cash, customerPaidAt: new Date().toISOString(), customerPaidAmount: 89, paymentStatus: "PENDING" } })); await form.props.onSubmit({ preventDefault() {} }); assert.equal(h.requests.filter(r => r.method === "POST").length, 1); assert.equal(h.find("form"), undefined); assert.match(text(h.render()), /You confirmed payment/); });
+ test("a lost payment acknowledgement checks saved state and never resubmits cash", async () => { const h = harness(); await h.ready(); h.find("button", "Confirm cash payment").props.onClick(); const form = h.find("form"); h.setPost(() => { throw Error("Lost response"); }); h.setGet(() => Response.json({ booking: { ...cash, customerPaidAt: new Date().toISOString(), customerPaidAmount: 89, paymentStatus: "PENDING" } })); await form.props.onSubmit({ preventDefault() {} }); assert.equal(h.requests.filter(r => r.method === "POST").length, 1); assert.equal(h.find("form"), undefined); assert.match(text(h.render()), /₱89 confirmed/); });

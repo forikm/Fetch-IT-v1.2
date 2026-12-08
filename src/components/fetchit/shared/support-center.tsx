@@ -100,7 +100,7 @@ function SupportConversation({ id, onBack, justCreated = false }: { id: string; 
   }
   useVisiblePoll(userId ? `${userId}:conversation:${id}` : "", refresh, 10000);
   return <section className="space-y-4" aria-label="Support conversation">
-    {justCreated && <p role="status" className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm">Request sent. Look for replies in Your requests and the notification bell.</p>}
+    {justCreated && <p role="status" className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm">Request sent. Replies appear here.</p>}
     <div className="flex items-center justify-between gap-2"><Button variant="ghost" size="sm" onClick={onBack}><ArrowLeft className="h-4 w-4" />All requests</Button><Button size="sm" variant="outline" onClick={() => void refresh()}>Refresh</Button></div>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     {!data && !error && <p className="text-sm text-muted-foreground">Loading conversation…</p>}
@@ -126,9 +126,9 @@ function SupportConversation({ id, onBack, justCreated = false }: { id: string; 
           window.dispatchEvent(new Event("fetchit:support-updated"));
         } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
       }}>
-        {data.ticket.status === "RESOLVED" && <p className="text-sm text-muted-foreground">Still need help? Sending a reply will reopen this request.</p>}
+        {data.ticket.status === "RESOLVED" && <p className="text-sm text-muted-foreground">Reply to reopen this request.</p>}
         <Label htmlFor={`${formId}-reply`}>Your reply</Label><Textarea id={`${formId}-reply`} rows={3} minLength={1} maxLength={2000} required disabled={busy} aria-describedby={`${formId}-reply-hint`} value={reply} onChange={e => saveReply(e.target.value)} />
-        <p id={`${formId}-reply-hint`} className="text-xs text-muted-foreground">Leave out verification codes and payment details.{reply.length >= 1850 && ` ${(2000 - reply.length).toLocaleString()} characters left.`}</p>
+        <p id={`${formId}-reply-hint`} className="text-xs text-muted-foreground">Keep verification codes and payment details private.{reply.length >= 1850 && ` ${(2000 - reply.length).toLocaleString()} characters left.`}</p>
         {notice && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
         <Button type="submit" className="min-h-12" disabled={busy || !reply.trim()}>{busy ? "Sending…" : data.ticket.status === "RESOLVED" ? "Send reply & reopen request" : "Send reply"}</Button>
       </form>

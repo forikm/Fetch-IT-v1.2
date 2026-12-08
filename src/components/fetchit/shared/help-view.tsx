@@ -12,13 +12,13 @@ import { Button } from "@/components/ui/button";
 import { CustomerAppShell } from "./customer-app-shell";
 
 const faqs = [
-  ["Report a booking issue", "Choose New request, select Ride or Delivery, and link the booking. Choose Account or app for help without a booking."],
-  ["Report a driver or rider concern", "Choose Ride or Delivery, then Issue with the rider. You can also open the booking and select Get help to link it."],
-  ["Track a ride or delivery", "Open the active booking to track it. The map updates once the driver or rider shares their location."],
-  ["Cancel or change a booking", "Use Cancel booking on the booking when available. For help with a change, send a request under Cancellation or booking changes. The request itself leaves the booking in place."],
-  ["Question a fare or payment", "Choose Fare, payment, or refund. Include the fare shown, the amount paid, and how you paid."],
-  ["Find an item left on a ride", "Choose Ride, then I left an item behind. Describe the item and where you last saw it."],
-  ["Read or reply to support", "Open a conversation under Your requests or from the notification bell. Replying to a resolved request reopens it."],
+  ["Report a booking issue", "Start a request, choose Ride or Delivery, and select the booking."],
+  ["Report a driver or rider concern", "Open the booking and tap Get help. Choose the rider issue."],
+  ["Track a ride or delivery", "Open an active booking for the latest location."],
+  ["Cancel or change a booking", "Tap Cancel booking if available. A support request for a change keeps the booking active."],
+  ["Question a fare or payment", "Choose Fare, payment, or refund. Include the fare, amount paid, and payment method."],
+  ["Find an item left on a ride", "Choose Ride, then Lost item. Say what you lost and where you last saw it."],
+  ["Read or reply to support", "Open Your requests or tap the notification bell. A reply reopens a closed request."],
 ];
 
 export function HelpView({ ticketId, startMessage = false }: { ticketId?: string; startMessage?: boolean }) {
@@ -29,13 +29,13 @@ export function HelpView({ ticketId, startMessage = false }: { ticketId?: string
   useEffect(() => { if (!bootstrapped) void bootstrap(); }, [bootstrapped, bootstrap]);
   const customer = user?.role === "CUSTOMER";
   const recovery = <div className="space-y-3">
-    <p className="text-sm text-muted-foreground">Use the email you signed up with. After requesting a reset, check your inbox and spam folder.</p>
+    <p className="text-sm text-muted-foreground">Use your signup email. Check your inbox or spam for the reset.</p>
     <Button asChild variant="outline"><a href="/?recover=1">Recover account access</a></Button>
     <p className="text-sm text-muted-foreground">For older accounts, choose <strong>Try original account sign-in</strong> under <strong>Having trouble signing in?</strong></p>
   </div>;
   const content = <>{!customer && <h1 className="mb-6 text-2xl font-semibold tracking-tight sm:text-3xl">Help &amp; Support</h1>}
       <div className="grid items-start gap-8 lg:grid-cols-[1.3fr_1fr]">
-        <div>{!bootstrapped ? <p className="text-sm text-muted-foreground">Checking your account…</p> : user && (!online || offlineAccess) ? <p className="rounded-xl border bg-muted/30 p-5 text-sm">You can read the FAQ offline. Reconnect to send a request or view support conversations.</p> : user ? <SupportCenter key={`${user.id}:${ticketId ?? ""}:${startMessage}`} initialTicketId={ticketId} startComposing={startMessage} /> : <section className="rounded-2xl border bg-card p-6"><h2 className="text-lg font-semibold">Your support requests</h2><p className="mt-2 text-sm text-muted-foreground">Sign in to send a request and view your private conversations.</p><Button asChild className="mt-4"><Link href="/" onClick={() => setView("login")}>Sign in for support</Link></Button></section>}</div>
+        <div>{!bootstrapped ? <p className="text-sm text-muted-foreground">Checking your account…</p> : user && (!online || offlineAccess) ? <p className="rounded-xl border bg-muted/30 p-5 text-sm">Reconnect to open or send support requests.</p> : user ? <SupportCenter key={`${user.id}:${ticketId ?? ""}:${startMessage}`} initialTicketId={ticketId} startComposing={startMessage} /> : <section className="rounded-2xl border bg-card p-6"><h2 className="text-lg font-semibold">Your support requests</h2><p className="mt-2 text-sm text-muted-foreground">Sign in to open or send requests.</p><Button asChild className="mt-4"><Link href="/" onClick={() => setView("login")}>Sign in for support</Link></Button></section>}</div>
         <aside className="space-y-4">
           {user ? (
             <details id="account-access" className="scroll-mt-24 rounded-xl border bg-card px-4">

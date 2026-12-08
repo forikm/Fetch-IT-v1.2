@@ -107,7 +107,7 @@ export function LandingView({ mode, onModeChange }: { mode: AppMode; onModeChang
         <section id="how-it-works" tabIndex={-1} className="mx-auto max-w-7xl scroll-mt-24 px-4 py-16 sm:px-6 sm:py-24 lg:px-8">
           <div className="grid gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20">
             <h2 className="section-title">How it works</h2>
-            <div>{[{ title: "Sign in", text: "Choose Delivery or Ride." }, { title: "Set your route", text: "Choose pickup, drop-off and vehicle. Review your fare." }, { title: "Confirm your booking", text: "Track progress after a rider accepts." }].map((step, i) => <div key={step.title} className="flex gap-5 border-b border-border py-6 first:pt-0 last:border-0"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-foreground text-sm text-background">0{i + 1}</span><div><h3 className="text-lg font-semibold tracking-tight">{step.title}</h3><p className="mt-2 text-sm leading-relaxed text-muted-foreground">{step.text}</p></div></div>)}</div>
+            <div>{[{ title: "Sign in", text: "Choose Delivery or Ride." }, { title: "Set your route", text: "Set your stops and check the fare." }, { title: "Confirm your booking", text: "Track it after acceptance." }].map((step, i) => <div key={step.title} className="flex gap-5 border-b border-border py-6 first:pt-0 last:border-0"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-foreground text-sm text-background">0{i + 1}</span><div><h3 className="text-lg font-semibold tracking-tight">{step.title}</h3><p className="mt-2 text-sm leading-relaxed text-muted-foreground">{step.text}</p></div></div>)}</div>
           </div>
         </section>
         <section aria-labelledby="landing-booking-heading" className={styles.bookingSection}>
@@ -136,7 +136,7 @@ export function LandingView({ mode, onModeChange }: { mode: AppMode; onModeChang
               <span className={styles.supportIcon}><Headset aria-hidden="true" /></span>
               <div className={styles.supportCopy}>
                 <h2 id="landing-support-heading">Help and support</h2>
-                <p>Get help with a booking or your account.</p>
+                <p>Booking and account help.</p>
               </div>
               <Button asChild variant="outline" className={styles.supportButton}>
                 <Link href="/help">Get help <ArrowRight aria-hidden="true" /></Link>

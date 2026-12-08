@@ -40,14 +40,14 @@ test('not yet dismisses without a mutation; inactive and delivery bookings have 
 });
 test('drop-off is offered only during the trip after the saved pickup acknowledgement',async()=>{
   const h=harness({...pickup,status:'IN_TRANSIT',customerPickupConfirmedAt:'2026-11-18T01:01:00Z'});
-  h.find('I’ve arrived at drop-off').props.onClick();assert.match(text(h.render()),/Booked destination/);assert.match(text(h.render()),/Payment confirmation is a separate step/);
+  h.find('I’ve arrived at drop-off').props.onClick();assert.match(text(h.render()),/Booked destination/);assert.match(text(h.render()),/Payment is separate/);
   await h.find('Confirm drop-off').props.onClick();assert.equal(JSON.parse(h.calls[0].body).action,'DROPOFF');assert.match(text(h.render()),/Arrival confirmed/);assert.equal(h.find('I’ve arrived at drop-off'),undefined);
 });
 test('reopening with saved acknowledgements does not ask the customer to confirm again',()=>{
   const h=harness({...pickup,status:'IN_TRANSIT',customerPickupConfirmedAt:'saved',customerDropoffConfirmedAt:'saved'});assert.match(text(h.render()),/Arrival confirmed/);assert.equal(h.find('I’m on board'),undefined);assert.equal(h.find('I’ve arrived at drop-off'),undefined);
 });
 test('rapid taps share a pending request and offline or paused updates never submit',async()=>{
-  const h=harness(),done=h.hold();h.find('I’m on board').props.onClick();const button=h.find('Confirm pickup');const first=button.props.onClick();await button.props.onClick();assert.equal(h.calls.length,1);assert.equal(h.find('Saving confirmation…').props.disabled,true);done();await first;
+  const h=harness(),done=h.hold();h.find('I’m on board').props.onClick();const button=h.find('Confirm pickup');const first=button.props.onClick();await button.props.onClick();assert.equal(h.calls.length,1);assert.equal(h.find('Confirming…').props.disabled,true);done();await first;
   const offline=harness();offline.find('I’m on board').props.onClick();offline.setOffline();await offline.find('Confirm pickup').props.onClick();assert.equal(offline.calls.length,0);assert.match(text(offline.render()),/Reconnect/);
   const paused=harness();paused.setDisabled();assert.equal(paused.find('I’m on board').props.disabled,true);
 });

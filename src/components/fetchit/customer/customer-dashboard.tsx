@@ -56,10 +56,6 @@ import {
   MapPin,
   Truck,
   Clock,
-  ShieldCheck,
-  PenTool,
-  KeyRound,
-  Camera,
   Car,
   Navigation,
   Phone,
@@ -72,13 +68,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -369,7 +359,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
     setSummaryBooking(b);
     toast({
       title: recovered ? "Booking found" : "Booking requested",
-      description: recovered ? `${b.refCode} · ${customerStatusLabel(b.status, b.type)}` : b.scheduledAt && new Date(b.scheduledAt) > new Date() ? `${b.refCode} · Scheduled for ${formatPickupSchedule(b.scheduledAt)} Philippine time. Riders will see it when pickup is due.` : `${b.refCode} · ${formatPeso(b.totalFare)} · ${
+      description: recovered ? `${b.refCode} · ${customerStatusLabel(b.status, b.type)}` : b.scheduledAt && new Date(b.scheduledAt) > new Date() ? `${b.refCode} · Scheduled for ${formatPickupSchedule(b.scheduledAt)} (PH time). Matching starts at pickup time.` : `${b.refCode} · ${formatPeso(b.totalFare)} · ${
         b.rider ? (isRide ? "Driver matched!" : "Rider matched!") : (isRide ? "Searching for a driver…" : "Searching for a rider…")
       }`,
     });
@@ -401,13 +391,13 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
             setShowNew(true);
           } else useAppStore.getState().startBooking(service);
         }}
-        status={!online || offlineAccess || offline || showSavedNotice ? (!online ? "You’re offline. Saved statuses may be out of date." : "Reconnecting…") : lastChecked ? "Updated " + lastChecked.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "Checking booking updates…"}
+        status={!online || offlineAccess || offline || showSavedNotice ? (!online ? "Offline · Saved bookings" : "Reconnecting…") : lastChecked ? "Updated " + lastChecked.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "Checking booking updates…"}
         paused={!online || offlineAccess || offline || showSavedNotice}
         refreshing={refreshing} refreshDisabled={loading || refreshing || !online}
         onRefresh={() => void load()}
       />
       <div key={tab} aria-busy={loading} className={cn("min-w-0 space-y-5", bookingStyles.results)}>
-        {showSavedNotice && <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">Saved · updated {new Date(savedAt).toLocaleString()}. Statuses and locations may have changed.</p>}
+        {showSavedNotice && <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">Saved · updated {new Date(savedAt).toLocaleString()} · May be out of date.</p>}
         {tab === "history" && <HistoryFilters bookingType={bookingType} value={filters} onChange={setFilters} />}
         {tab === "history" && openingBookingId && <p role="status" className="text-sm text-muted-foreground">Loading delivery proof…</p>}
         {tab === "history" && proofError && <RequestError message={proofError.message} onRetry={() => void openDeliveryProof(proofError.booking)} />}
@@ -420,7 +410,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
         ) : loadError && bookings.length === 0 ? (
           <RequestError message={loadError} onRetry={() => void load()} />
         ) : bookings.length === 0 ? (
-          <BookingEmptyState history={tab === "history"} filtered={tab === "history" && Object.values(filters).some(value => value.trim())} service={isRide ? "rides" : "deliveries"} offline={!online || offlineAccess || !!savedAt} onClear={() => setFilters(emptyHistoryFilter)} />
+          <BookingEmptyState history={tab === "history"} filtered={tab === "history" && Object.values(filters).some(value => value.trim())} service={isRide ? "rides" : "deliveries"} offline={!online || offlineAccess || showSavedNotice} onClear={() => setFilters(emptyHistoryFilter)} />
         ) : (
           <div className={tab === "history" ? "min-w-0 space-y-2" : "grid min-w-0 grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4"}>
             {bookings.map((b) => (
@@ -453,7 +443,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
             <DialogTitle className="flex items-center gap-2">
               <ServiceIcon className={cn("h-5 w-5 text-primary", bookingStyles.titleIcon)} /> Book a {isRide ? "ride" : "delivery"}
             </DialogTitle>
-            <DialogDescription className="sr-only">Set pickup, drop-off and booking details, then review your fare.</DialogDescription>
+            <DialogDescription className="sr-only">Choose your route and review the fare.</DialogDescription>
           </DialogHeader>
           <BookingRatingGate connected={online && !offlineAccess} revision={ratingCheck} onRated={markRated}>
             <BookingForm
@@ -471,21 +461,28 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
       <Dialog open={!!trackingBooking} onOpenChange={(o) => !o && setTrackingBooking(null)}>
         <DialogContent data-booking-feedback-theme={trackingBooking?.type} className={cn(
           "mobile-fullscreen-dialog top-0 left-0 h-dvh w-screen max-w-none max-h-dvh translate-x-0 translate-y-0 rounded-none sm:top-1/2 sm:left-1/2 sm:h-auto sm:w-full sm:max-w-2xl sm:max-h-[92vh] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg",
-          trackingBooking?.type === "RIDE" ? "flex flex-col gap-0 overflow-hidden p-0" : "overflow-y-auto p-4 sm:p-6",
+          (trackingBooking?.type === "RIDE" || trackingBooking?.status === "DELIVERED") ? "flex flex-col gap-0 overflow-hidden p-0" : "overflow-y-auto p-4 sm:p-6",
+          trackingBooking?.type === "DELIVERY" && trackingBooking.status === "DELIVERED" && "sm:p-0",
         )}>
           {trackingBooking && (trackingBooking.type === "RIDE" ? (
             <RideTrackingView key={trackingBooking.id} ride={trackingBooking} updatesPaused={offline} readOnly={!online || offlineAccess || !!savedAt} onClose={() => setTrackingBooking(null)} onCancelled={load} onUpdated={handleTrackingUpdate} />
           ) : (
             <>
-              <DialogHeader>
-                <DialogTitle className="flex items-center gap-2">
-                  <Navigation className="h-5 w-5 text-primary" />
-                  {trackingBooking.status === "DELIVERED" ? "Delivery completed" : trackingBooking.status === "CANCELLED" ? "Delivery cancelled" : "Track delivery"} · {trackingBooking.refCode}
-                </DialogTitle>
-                <DialogDescription>
-                  {trackingBooking.status === "DELIVERED" ? "Review delivery proof and confirm receipt or report a problem." : trackingBooking.status === "CANCELLED" ? "Review your cancelled delivery and booking details." : "Follow your package from pickup to drop-off."}
-                </DialogDescription>
-              </DialogHeader>
+              {trackingBooking.status === "DELIVERED" ? (
+                <DialogHeader className="shrink-0 gap-1 px-4 pt-3 pb-4 pr-16 text-left sm:px-6 sm:pt-5 sm:pr-16">
+                  <DialogTitle className="flex items-center gap-2 text-xl leading-tight">
+                    <CheckCircle2 className="size-5 shrink-0 text-primary" aria-hidden="true" /> Delivery completed
+                  </DialogTitle>
+                  <DialogDescription>{trackingBooking.refCode}</DialogDescription>
+                </DialogHeader>
+              ) : (
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2">
+                    <Navigation className="h-5 w-5 text-primary" /> {trackingBooking.status === "CANCELLED" ? "Delivery cancelled" : "Track delivery"} · {trackingBooking.refCode}
+                  </DialogTitle>
+                  <DialogDescription className="sr-only">{trackingBooking.refCode}</DialogDescription>
+                </DialogHeader>
+              )}
               <TrackingView
                 key={trackingBooking.id}
                 booking={trackingBooking}
@@ -503,7 +500,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
         setRepeatBooking(summaryBooking); setShowNew(true);
         setSummaryBooking(null);
       }} onDetails={() => { setTrackingBooking(summaryBooking); setSummaryBooking(null); }} />}</DialogContent></Dialog>
-      <Dialog open={!!summaryError} onOpenChange={(open) => !open && setSummaryError(null)}><DialogContent><DialogHeader><DialogTitle>Summary unavailable</DialogTitle><DialogDescription>{summaryError}</DialogDescription></DialogHeader></DialogContent></Dialog>
+      <Dialog open={!!summaryError} onOpenChange={(open) => !open && setSummaryError(null)}><DialogContent><DialogHeader><DialogTitle>Booking unavailable</DialogTitle><DialogDescription>{summaryError}</DialogDescription></DialogHeader></DialogContent></Dialog>
       {ratingBooking && !trackingBooking && !summaryBooking && !showNew && !summaryError && <BookingActions key={"rating:" + ratingBooking.id} booking={ratingBooking} completionReminder onDismissReminder={dismissRating} readOnly={!online || offlineAccess || !!savedAt} />}
     </div>
     </CustomerAppShell>
@@ -648,6 +645,7 @@ function BookingForm({
     ? rewardQuote(selectedReward.sku, bookingType, vehicleClass, estimate.fare.totalFare) : null;
   const [reviewDraft, setReviewDraft] = useState<typeof draft | null>(null);
   const [pinPicker, setPinPicker] = useState<"pickup" | "dropoff" | null>(null);
+  const [pickerZoom, setPickerZoom] = useState<number>();
   const mapTarget = connected && !mobileBooking ? pinPicker : null;
   const stepContent = useRef<HTMLDivElement>(null);
   function goToStep(next: 0 | 1 | 2 | 3) {
@@ -706,7 +704,7 @@ function BookingForm({
     const applyFallback = () => {
       toast({
         title: "We couldn’t get your location",
-        description: "Search for an address, choose a saved place, or use the map.",
+        description: "Search for an address or drop a pin.",
       });
     };
 
@@ -1010,6 +1008,8 @@ function BookingForm({
   const dropoffChosen = !!area && !dropoffIssue && !!dropoffLabel && (!connected || !!(dropoffLat && dropoffLng));
   const stepLabels = ["Pickup", "Drop-off", "Details", "Review"];
   const mapIsPickup = mapTarget === "pickup";
+  const locationTarget = step === 0 ? "pickup" : "dropoff";
+  const pickingPickup = locationTarget === "pickup";
   const pickupPoint = pickupChosen && connected ? { lat: Number(pickupLat), lng: Number(pickupLng), label: pickupLabel } : undefined;
   const routePreview = step >= 2 && pickupPoint && dropoffChosen ? {
     pickup: pickupPoint,
@@ -1028,6 +1028,12 @@ function BookingForm({
   function advanceLocation(target: "pickup" | "dropoff") {
     if (reviewDraft) returnToReview(true);
     else goToStep(target === "pickup" ? 1 : 2);
+  }
+
+  function confirmMapLocation(target: "pickup" | "dropoff", place: PlaceValue, zoom: number) {
+    setPickerZoom(zoom);
+    selectPlace(target, place);
+    advanceLocation(target);
   }
 
   function locationFields(target: "pickup" | "dropoff") {
@@ -1085,9 +1091,9 @@ function BookingForm({
     const name = isPickup ? "pickup" : "drop-off";
     const label = isPickup ? pickupLabel : dropoffLabel;
     const chosen = isPickup ? pickupChosen : dropoffChosen;
-    const title = panel.resolvingPin ? "Looking up address…" : panel.pinLabel ?? (chosen ? label : panel.mapAvailable ? "Move the map to place your pin" : `Enter a ${name} address`);
+    const title = panel.resolvingPin ? "Looking up address…" : panel.pinLabel ?? (chosen ? label : panel.mapAvailable ? "Move the map to drop a pin" : `Enter a ${name} address`);
     return (
-      <section className={bookingStyles.pickerSheet} aria-label={`Choose ${name}`}>
+      <section key={target} className={bookingStyles.pickerSheet} aria-label={`Choose ${name}`}>
         <div className="flex items-center justify-between gap-2">
           <h2 className={bookingStyles.sheetTitle}>Choose {name}</h2>
           {isPickup && discardAction()}
@@ -1097,7 +1103,7 @@ function BookingForm({
             <span className={bookingStyles.addressIcon} aria-hidden="true">{isPickup ? <MapPin /> : <Flag />}</span>
             <span className={bookingStyles.addressText}>
               <strong aria-live="polite">{title}</strong>
-              <span>{chosen || panel.pinLabel ? "Search or use a saved place" : "Pangasinan · Search or use a saved place"}</span>
+              <span>{chosen || panel.pinLabel ? "Search or use a saved place" : "Pangasinan · Search addresses"}</span>
             </span>
             <ChevronDown className={bookingStyles.addressChevron} aria-hidden="true" />
           </summary>
@@ -1142,13 +1148,13 @@ function BookingForm({
       </select>
       {pendingOnline
         ? <Button type="button" variant="outline" className="min-h-12" disabled={!connected || attemptStatus === "checking"} onClick={() => void handleCheckBooking("edit")}>Change payment method</Button>
-        : paymentMethod !== "CASH" && <p className="text-sm text-muted-foreground">Test payment. No money is charged.</p>}
+        : paymentMethod !== "CASH" && <p className="text-sm text-muted-foreground">Simulated payment. No money charged.</p>}
     </div>;
   }
 
   const reviewFeedback = step === 3 && <>
-      {!connected && <p id="booking-reconnect-hint" role="status" className="text-sm text-muted-foreground">{needsStatusCheck ? "Reconnect to check your booking. Your draft is saved." : "Reconnect to get a fare. Your draft is saved."}</p>}
-      {connected && !submitting && attemptCheck && attemptStatus === "missing" && <p role="status" className="text-sm text-muted-foreground">No booking found yet. Confirm to retry.</p>}
+      {!connected && <p id="booking-reconnect-hint" role="status" className="text-sm text-muted-foreground">{needsStatusCheck ? "Reconnect to check your booking. Draft saved." : "Reconnect to get a fare. Draft saved."}</p>}
+      {connected && !submitting && attemptCheck && attemptStatus === "missing" && <p role="status" className="text-sm text-muted-foreground">Booking not found. Confirm to retry.</p>}
       {connected && !estimate && !error && !submitting && !needsStatusCheck && canEstimate() && (estimateError && !estimating ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p role="status" className="flex items-start gap-2 text-sm text-destructive"><AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{estimateError}</p>
@@ -1201,6 +1207,7 @@ function BookingForm({
         <div ref={stepContent} role="region" aria-label={mapIsPickup ? "Pickup map" : "Drop-off map"} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
           <LocationMap
             key={mapTarget}
+            initialZoom={pickerZoom}
             pickupReference={mapIsPickup ? undefined : pickupPoint}
             restrictToServiceArea
             lat={Number(mapIsPickup ? pickupLat : dropoffLat) || null}
@@ -1209,7 +1216,7 @@ function BookingForm({
             confirmLabel={mapIsPickup ? "Use this pickup" : "Use this drop-off"}
             selectedLabel={mapIsPickup ? pickupLabel : dropoffLabel}
             onBackToSearch={() => setPinPicker(null)}
-            onConfirm={place => { const target = mapIsPickup ? "pickup" : "dropoff"; selectPlace(target, place); advanceLocation(target); }}
+            onConfirm={(place, zoom) => confirmMapLocation(mapTarget, place, zoom)}
           />
         </div>
       ) : (
@@ -1218,71 +1225,53 @@ function BookingForm({
       {(!mobileBooking || reviewDraft || (!connected && step < 3) || coverageError || !area) && <div className={mobileBooking ? bookingStyles.notices : "space-y-4"}>
       {reviewDraft && <p role="status" className="text-sm font-medium">Editing {stepLabels[step].toLowerCase()}</p>}
       {!mobileBooking && step === 0 && !reviewDraft && resumingDraft && connected && <p role="status" className="text-sm text-muted-foreground">Draft restored.</p>}
-      {!connected && step < 3 && <p role="status" className="rounded-lg border bg-muted/30 p-3 text-sm">You’re offline. Your draft is saved.</p>}
+      {!connected && step < 3 && <p role="status" className="rounded-lg border bg-muted/30 p-3 text-sm">Offline. Draft saved.</p>}
       {coverageError && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{coverageError}</p>}
-      {!area && <p role="status" className="text-sm text-muted-foreground">{coverageFailed ? "Couldn’t check service coverage. Refresh the page." : "Checking service area…"}</p>}
+      {!area && <p role="status" className="text-sm text-muted-foreground">{coverageFailed ? "Couldn’t check coverage. Refresh to retry." : "Checking service area…"}</p>}
 
 
       {coverageError && <details className="text-sm text-muted-foreground"><summary className="min-h-12 cursor-pointer py-3">Service coverage</summary><p>Fetch-It serves supported locations in Pangasinan. Coverage data from <a className="underline" href="https://www.geoboundaries.org/api/current/gbOpen/PHL/ADM2/" target="_blank" rel="noreferrer">geoBoundaries / OCHA</a> and <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>. <a className="underline" href="/service-area-data.json" target="_blank" rel="noreferrer">Coverage data (ODbL)</a></p></details>}
       </div>}
 
-      {/* Step 0: Pickup */}
-      {step === 0 && (
-        <div className={mobileBooking ? bookingStyles.locationStep : "space-y-3"}>
-          {!mobileBooking && locationFields("pickup")}
-          {!mobileBooking && discardAction()}
-          {!mobileBooking && connected && <Button type="button" variant="outline" className="w-full" onClick={() => setPinPicker("pickup")}><MapPin />Choose on map</Button>}
-          {mobileBooking && (connected ? <LocationMap
-            restrictToServiceArea
-            animatePin
-            lat={pickupLat ? Number(pickupLat) : null}
-            lng={pickupLng ? Number(pickupLng) : null}
-            pinColor="#16a34a"
-            confirmLabel="Use this pickup"
-            selectedLabel={pickupLabel}
-            className={bookingStyles.mapFrame}
-            mapClassName={bookingStyles.mapViewport}
-            renderPickerPanel={panel => pickerPanel("pickup", panel)}
-            pickerButtonClassName={bookingStyles.primaryAction}
-            onConfirm={place => { selectPlace("pickup", place); advanceLocation("pickup"); }}
-          /> : pickerPanel("pickup", { mapAvailable: false }))}
+      {!mobileBooking && step < 2 && (
+        <div className="space-y-3">
+          {locationFields(locationTarget)}
+          {pickingPickup && discardAction()}
+          {connected && <Button type="button" variant="outline" className="w-full" onClick={() => setPinPicker(locationTarget)}><MapPin />Choose on map</Button>}
         </div>
       )}
 
-      {/* Keep the drop-off map mounted as it becomes the route preview. */}
-      {(step === 1 || routePreview) && (
-        <div className={mobileBooking ? bookingStyles.locationStep : "space-y-3"}>
-          {!mobileBooking && step === 1 && locationFields("dropoff")}
-          {!mobileBooking && connected && step === 1 && <Button type="button" variant="outline" className="w-full" onClick={() => setPinPicker("dropoff")}><MapPin />Choose on map</Button>}
-          {connected && (mobileBooking || routePreview) && <LocationMap
-            restrictToServiceArea
-            animatePin={mobileBooking}
-            routePreview={routePreview}
-            pickupReference={step === 1 ? pickupPoint : undefined}
-            routeColor={isRide ? RIDE_ROUTE_COLOR : undefined}
-            roadPath={hasRoad ? roadPath : undefined}
-            roadStatus={routePreview && !hasRoad ? roadStatus : undefined}
-            previewDropoffAddress={step === 1}
-            selectedLabel={dropoffLabel}
-            lat={dropoffLat ? Number(dropoffLat) : null}
-            lng={dropoffLng ? Number(dropoffLng) : null}
-            pinColor="#bd4c1d"
-            confirmLabel="Use this drop-off"
-            className={mobileBooking ? cn(bookingStyles.mapFrame, routePreview && bookingStyles.routeMapFrame) : undefined}
-            mapClassName={mobileBooking ? bookingStyles.mapViewport : "h-[clamp(16rem,42dvh,30rem)]"}
-            renderPickerPanel={mobileBooking && step === 1 ? panel => pickerPanel("dropoff", panel) : undefined}
-            pickerButtonClassName={bookingStyles.primaryAction}
-            onConfirm={place => { selectPlace("dropoff", place); advanceLocation("dropoff"); }}
-          />}
-          {mobileBooking && !connected && pickerPanel("dropoff", { mapAvailable: false })}
-        </div>
+      {/* Keep the map and its tiles mounted from pickup through the route preview. */}
+      {connected && ((mobileBooking && step < 2) || routePreview) && (
+        <LocationMap
+          restrictToServiceArea
+          animatePin={mobileBooking}
+          initialZoom={pickerZoom}
+          routePreview={routePreview}
+          pickupReference={step === 1 ? pickupPoint : undefined}
+          routeColor={isRide ? RIDE_ROUTE_COLOR : undefined}
+          roadPath={hasRoad ? roadPath : undefined}
+          roadStatus={routePreview && !hasRoad ? roadStatus : undefined}
+          previewDropoffAddress={step === 1}
+          selectedLabel={pickingPickup ? pickupLabel : dropoffLabel}
+          lat={Number(pickingPickup ? pickupLat : dropoffLat) || null}
+          lng={Number(pickingPickup ? pickupLng : dropoffLng) || null}
+          pinColor={pickingPickup ? "#16a34a" : "#bd4c1d"}
+          confirmLabel={pickingPickup ? "Use this pickup" : "Use this drop-off"}
+          className={mobileBooking ? cn(bookingStyles.mapFrame, routePreview && bookingStyles.routeMapFrame) : "space-y-3"}
+          mapClassName={mobileBooking ? bookingStyles.mapViewport : "h-[clamp(16rem,42dvh,30rem)]"}
+          renderPickerPanel={mobileBooking && step < 2 ? panel => pickerPanel(locationTarget, panel) : undefined}
+          pickerButtonClassName={bookingStyles.primaryAction}
+          onConfirm={(place, zoom) => confirmMapLocation(locationTarget, place, zoom)}
+        />
       )}
+      {mobileBooking && step < 2 && !connected && pickerPanel(locationTarget, { mapAvailable: false })}
 
       {/* Step 2: Booking details */}
       {step === 2 && (
         <div className={cn("space-y-4", mobileBooking && bookingStyles.tripSheet, mobileBooking && MOBILE_BOOKING_SHEET_REVEAL)}>
           {mobileBooking && <h2 className={bookingStyles.sheetTitle}>{isRide ? "Ride details" : "Delivery details"}</h2>}
-          {connected && !coverageError && (!pickupChosen || !dropoffChosen) && <p className="rounded-lg border bg-muted/30 p-3 text-sm">Go back to confirm both addresses.</p>}
+          {connected && !coverageError && (!pickupChosen || !dropoffChosen) && <p className="rounded-lg border bg-muted/30 p-3 text-sm">Confirm both addresses first.</p>}
           <div className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-4 [&>*]:min-w-0", bookingStyles.detailFields)}>
             <div className="space-y-2">
               <Label htmlFor="vc">Vehicle</Label>
@@ -1336,7 +1325,7 @@ function BookingForm({
                 value={scheduledAt}
                 onChange={(e) => setScheduledAt(e.target.value)}
                 min={pickupScheduleInput(new Date(Date.now() + 60_000))}
-              /><p className="text-sm text-muted-foreground">Riders see your request at pickup time.</p>{!scheduleValid && <p role="alert" className="text-sm text-destructive">Choose a future pickup time or select Now.</p>}</>}
+              /><p className="text-sm text-muted-foreground">Matching starts at pickup time.</p>{!scheduleValid && <p role="alert" className="text-sm text-destructive">Choose a future pickup time or select Now.</p>}</>}
             </div>
             {!isRide && <details className="space-y-2 sm:col-span-2">
               <summary className="cursor-pointer py-3 text-sm font-medium">Add handling instructions (optional){cargoNotes ? " · Added" : ""}</summary>
@@ -1364,7 +1353,7 @@ function BookingForm({
               <div className="min-w-0 flex-1 space-y-1 text-sm">
                 <p className="font-medium">{v.label} · {isRide ? `${passengers} passenger${Number(passengers) === 1 ? "" : "s"}` : `${cargoWeightKg} kg`}</p>
                 <p className="text-muted-foreground">{scheduledAt ? `Pickup ${formatPickupSchedule(pickupScheduleIso(scheduledAt)!)} Philippine time` : "Pickup now"}</p>
-                {!scheduleValid && <p role="alert" className="text-destructive">Pickup time has passed. Edit the details to choose a new time.</p>}
+                {!scheduleValid && <p role="alert" className="text-destructive">Pickup time has passed. Choose a new time.</p>}
                 {!isRide && cargoNotes && <p className="break-words text-muted-foreground [overflow-wrap:anywhere]">{cargoNotes}</p>}
               </div>
               <Button type="button" variant="ghost" size="sm" disabled={submitting || attemptStatus === "checking"} aria-label="Edit booking details" onClick={() => editFromReview(2)} className="min-h-12 px-3 text-sm">Edit</Button>
@@ -1381,7 +1370,7 @@ function BookingForm({
                 {selectedReward && eligibleVouchers.get(selectedReward.sku)?.id !== selectedReward.id && <option value={selectedReward.id}>{REWARD_STORE[selectedReward.sku]?.title ?? "Saved voucher"}</option>}
                 {[...eligibleVouchers.values()].map(voucher => <option key={voucher.id} value={voucher.id}>{REWARD_STORE[voucher.sku].title}</option>)}
               </select>
-              <p id="booking-reward-hint" className="text-xs text-muted-foreground">{selectedReward && !appliedReward ? "Choose an eligible voucher or continue without one." : rewardStatus !== "connected" ? "Voucher availability is checked when you confirm." : eligibleVouchers.size ? "Use one voucher from My Rewards." : "Exchange points in the Rewards Store on Home."}</p>
+              <p id="booking-reward-hint" className="text-xs text-muted-foreground">{selectedReward && !appliedReward ? "Choose an eligible voucher or continue without one." : rewardStatus !== "connected" ? "We’ll check your voucher when you confirm." : eligibleVouchers.size ? "Use one voucher from My Rewards." : "Get vouchers in the Rewards Store."}</p>
               {appliedReward && estimate && <dl className="space-y-1 tabular-nums">
                 <div className="flex justify-between gap-3"><dt>Original fare</dt><dd>{formatPeso(estimate.fare.totalFare)}</dd></div>
                 <div className="flex justify-between gap-3"><dt>Fetch-It reward</dt><dd>−{formatPeso(appliedReward.discount)}</dd></div>
@@ -1553,7 +1542,6 @@ function TrackingView({
   const proofs = booking.deliveryProofs ?? [];
   const sigProof = proofs.find((p) => p.proofType === "SIGNATURE");
   const photoProof = proofs.find((p) => p.proofType === "PHOTO" && p.photoUrl);
-  const [photoOpen, setPhotoOpen] = useState(false);
   const [routeOpen, setRouteOpen] = useState(false);
   const otpProof = proofs.find((p) => p.proofType === "OTP" && p.verifiedAt);
 
@@ -1575,7 +1563,7 @@ function TrackingView({
           }
         />
       </div>
-      {!terminal && updatesPaused ? <p role="status" className="text-sm font-medium text-amber-800 dark:text-amber-200">Live updates paused. Locations may be out of date.</p> : !terminal && lastGpsAt && (
+      {!terminal && updatesPaused ? <p role="status" className="text-sm font-medium text-amber-800 dark:text-amber-200">Live location paused.</p> : !terminal && lastGpsAt && (
         <p className="text-xs text-muted-foreground">
           {locationUpdateLabel(lastGpsAt)}
         </p>
@@ -1630,95 +1618,49 @@ function TrackingView({
 
   </div>;
 
+  if (isDelivered) {
+    return <BookingActions booking={booking} readOnly={updatesPaused} completedDelivery={{
+      receipt: <DeliveryReceipt key={booking.id} bookingId={booking.id} />,
+      details: <>
+        <details className="group border-b">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+            Proof of delivery <ChevronDown className="size-4 shrink-0 text-muted-foreground group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          <div className="space-y-3 px-4 pb-4 text-sm">
+            {photoProof?.photoUrl ? <DeliveryPhotoPreview key={photoProof.id} src={photoProof.photoUrl} bookingRef={booking.refCode} /> : <p className="text-muted-foreground">No delivery photo.</p>}
+            {sigProof?.signatureSvg ? <figure className="space-y-2">
+              <figcaption className="text-muted-foreground">Recipient signature</figcaption>
+              <img
+                className="h-24 w-full rounded-lg border bg-white object-contain p-2"
+                alt="Recipient signature"
+                src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg viewBox="0 0 300 100" xmlns="http://www.w3.org/2000/svg">${sigProof.signatureSvg}</svg>`)}`}
+              />
+            </figure> : <p className="text-muted-foreground">{sigProof ? "Signature recorded." : "No signature."}</p>}
+            {otpProof && <p className="text-muted-foreground">Drop-off code verified.</p>}
+          </div>
+        </details>
+        <details open={routeOpen} onToggle={event => setRouteOpen(event.currentTarget.open)} className="group border-b">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+            Delivery details &amp; route <ChevronDown className="size-4 shrink-0 text-muted-foreground group-open:rotate-180" aria-hidden="true" />
+          </summary>
+          {routeOpen && <div className="space-y-4 px-4 pb-4"><BookingTimeline status={status} type="DELIVERY" hideStatus />
+            {routeMap}{routeDetails}
+          </div>}
+        </details>
+      </>,
+    }} />;
+  }
+
   return (
     <div className="space-y-4">
       <BookingWaitStatus key={booking.id} booking={{ ...booking, status }} updatesPaused={updatesPaused} readOnly={updatesPaused} onUpdated={onUpdated} onCancelled={onCancelled} showPayment showAccepted />
-      {!isDelivered && !isAwaitingAcceptance(status) && status !== "ACCEPTED" && status !== "CANCELLED" && <BookingTimeline compact showStages={false} status={status} type="DELIVERY" />}
-      {/* Proof of delivery */}
-      {isDelivered && (
-        <Card data-service-kind="delivery" className="service-surface">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base flex items-center gap-2">
-              <ShieldCheck className="service-ink size-5" /> Proof of delivery
-            </CardTitle>
-            <CardDescription>
-              Delivery confirmed at drop-off.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              {otpProof && <ProofChip ok label="Previous OTP proof" icon={<KeyRound className="h-4 w-4" />} />}
-              <ProofChip
-                ok={!!sigProof}
-                label="Signature"
-                icon={<PenTool className="h-4 w-4" />}
-              />
-              {photoProof ? <ProofChip
-                ok
-                onClick={() => setPhotoOpen(true)}
-                label="View delivery photo"
-                icon={<Camera className="h-4 w-4" />}
-              /> : <p className="flex items-center gap-2 rounded-lg border bg-card p-3 text-sm text-muted-foreground">No photo recorded for this delivery.</p>}
-            </div>
-            {sigProof?.signatureSvg && (
-              <div>
-                <p className="text-xs text-muted-foreground mb-1.5">Recipient signature</p>
-                <img
-                  className="bg-white rounded-lg border p-2 w-full h-24"
-                  alt="Recipient signature"
-                  src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg viewBox="0 0 300 100" xmlns="http://www.w3.org/2000/svg">${sigProof.signatureSvg}</svg>`)}`}
-                />
-              </div>
-            )}
-            {photoProof?.photoUrl && <DeliveryPhotoPreview key={photoProof.id} src={photoProof.photoUrl} bookingRef={booking.refCode} open={photoOpen} onOpenChange={setPhotoOpen} />}
-          </CardContent>
-        </Card>
-      )}
-
-
-      {isDelivered && <DeliveryReceipt key={booking.id} bookingId={booking.id} />}
-      {isDelivered && <BookingActions booking={{ ...booking, status }} readOnly={updatesPaused} />}
-      {isDelivered ? <details open={routeOpen} onToggle={event => setRouteOpen(event.currentTarget.open)} className="rounded-2xl border bg-card px-4">
-        <summary className="min-h-12 cursor-pointer py-3 text-base font-semibold">Delivery details &amp; route</summary>
-        {routeOpen && <div className="space-y-4 pb-4"><BookingTimeline status={status} type="DELIVERY" hideStatus />
-          {routeMap}{routeDetails}
-        </div>}
-      </details> : <>{routeMap}<BookingActions booking={{ ...booking, status }} readOnly={updatesPaused} hidePayment={!!bookingPaymentFeedback(booking) && (isAwaitingAcceptance(status) || status === "ACCEPTED" || status === "CANCELLED")} />
-        <details className="rounded-2xl border bg-card px-4"><summary className="min-h-12 cursor-pointer py-3 font-semibold">Delivery details</summary><div className="space-y-4 pb-4">{routeDetails}{status !== "CANCELLED" && <BookingTimeline status={status} type="DELIVERY" hideStatus />}</div></details>
-      </>}
+      {!isAwaitingAcceptance(status) && status !== "ACCEPTED" && status !== "CANCELLED" && <BookingTimeline compact showStages={false} status={status} type="DELIVERY" />}
+      {routeMap}
+      <BookingActions booking={booking} readOnly={updatesPaused} hidePayment={!!bookingPaymentFeedback(booking) && (isAwaitingAcceptance(status) || status === "ACCEPTED" || status === "CANCELLED")} />
+      <details className="rounded-2xl border bg-card px-4"><summary className="min-h-12 cursor-pointer py-3 font-semibold">Delivery details</summary><div className="space-y-4 pb-4">{routeDetails}{status !== "CANCELLED" && <BookingTimeline status={status} type="DELIVERY" hideStatus />}</div></details>
       <div className="flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>Back to bookings</Button>
       </div>
     </div>
-  );
-}
-
-function ProofChip({
-  ok,
-  label,
-  icon,
-  onClick,
-}: {
-  ok: boolean;
-  label: string;
-  icon: React.ReactNode;
-  onClick?: () => void;
-}) {
-  const Container = onClick ? "button" : "div";
-  return (
-    <Container
-      type={onClick ? "button" : undefined}
-      onClick={onClick}
-      aria-label={onClick ? "View delivery photo" : undefined}
-      className={cn(
-        "rounded-lg border p-2 flex flex-col items-center gap-1 text-xs",
-        onClick && "cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-colors",
-        ok ? "service-surface service-ink" : "bg-card border-border text-muted-foreground",
-      )}
-    >
-      {icon}
-      <span className="font-medium">{label}</span>
-      <span>{ok ? "Recorded" : "Not recorded"}</span>
-    </Container>
   );
 }

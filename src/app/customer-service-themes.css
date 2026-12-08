@@ -91,13 +91,18 @@
   --accent-foreground: var(--foreground);
 }
 
+:root[data-customer-palette="ocean"] {
+  --customer-theme-secondary: #deedf3;
+  --customer-theme-secondary-foreground: #142f42;
+}
+
 :root[data-customer-palette="ocean"]:not([data-customer-service]) {
   --customer-background-target: #eef4f8;
   --customer-card: #fafdff;
   --customer-primary: #12677d;
-  --foreground: #142f42;
+  --foreground: var(--customer-theme-secondary-foreground);
   --primary-foreground: #ffffff;
-  --secondary: #deedf3;
+  --secondary: var(--customer-theme-secondary);
   --muted: #e2edf3;
   --muted-foreground: #456274;
   --accent: #dcecf2;
@@ -105,14 +110,19 @@
   --input: #657f8d;
 }
 
+:root.dark[data-customer-palette="ocean"] {
+  --customer-theme-secondary: #2b3a47;
+  --customer-theme-secondary-foreground: #edf6fa;
+}
+
 :root.dark[data-customer-palette="ocean"]:not([data-customer-service]) {
   --customer-background-target: #172129;
   --customer-card: #202d38;
   --customer-primary: #81d4e6;
-  --foreground: #edf6fa;
+  --foreground: var(--customer-theme-secondary-foreground);
   --popover: #293745;
   --primary-foreground: #142a33;
-  --secondary: #2b3a47;
+  --secondary: var(--customer-theme-secondary);
   --muted: #2a3845;
   --muted-foreground: #b6c8d3;
   --accent: #334657;
@@ -120,13 +130,18 @@
   --input: #849aa9;
 }
 
+:root[data-customer-palette="plum"] {
+  --customer-theme-secondary: #f0e1ef;
+  --customer-theme-secondary-foreground: #382742;
+}
+
 :root[data-customer-palette="plum"]:not([data-customer-service]) {
   --customer-background-target: #f7f1f8;
   --customer-card: #fffaff;
   --customer-primary: #7b396e;
-  --foreground: #382742;
+  --foreground: var(--customer-theme-secondary-foreground);
   --primary-foreground: #ffffff;
-  --secondary: #f0e1ef;
+  --secondary: var(--customer-theme-secondary);
   --muted: #f1e7f2;
   --muted-foreground: #6a536e;
   --accent: #efdcee;
@@ -134,19 +149,36 @@
   --input: #8a7188;
 }
 
+:root.dark[data-customer-palette="plum"] {
+  --customer-theme-secondary: #3c3245;
+  --customer-theme-secondary-foreground: #f5eef8;
+}
+
 :root.dark[data-customer-palette="plum"]:not([data-customer-service]) {
   --customer-background-target: #211c26;
   --customer-card: #2c2634;
   --customer-primary: #e6addc;
-  --foreground: #f5eef8;
+  --foreground: var(--customer-theme-secondary-foreground);
   --popover: #352d3c;
   --primary-foreground: #351f33;
-  --secondary: #3c3245;
+  --secondary: var(--customer-theme-secondary);
   --muted: #382e40;
   --muted-foreground: #cdbed3;
   --accent: #483950;
   --border: #504357;
   --input: #a594ac;
+}
+
+/* Theme actions in a service view still use the customer's chosen palette. */
+.customer-theme-secondary {
+  --secondary: var(--customer-theme-secondary);
+  --secondary-foreground: var(--customer-theme-secondary-foreground);
+  --ring: var(--customer-theme-secondary-foreground);
+  border-color: color-mix(in srgb, var(--secondary-foreground) 26%, var(--secondary));
+}
+
+.customer-theme-secondary:enabled:hover {
+  background-color: color-mix(in srgb, var(--secondary) 88%, var(--secondary-foreground));
 }
 
 /* Portaled booking screens use the service of the open booking. */
