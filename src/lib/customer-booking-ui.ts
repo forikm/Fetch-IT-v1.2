@@ -1,4 +1,5 @@
 import type { BookingStatus, BookingType } from "./constants";
+import type { PickupStage } from "./pickup-progress";
 import type { RideConfirmations } from "./ride-confirmation-policy";
 
 const stageIndex: Record<BookingStatus, number> = {
@@ -6,10 +7,13 @@ const stageIndex: Record<BookingStatus, number> = {
 };
 
 /** Customer presentation only: matching and transit remain distinct backend states. */
-export function customerProgress(status: BookingStatus, type: BookingType, scheduled = false, confirmations: RideConfirmations = {}) {
+export function customerProgress(status: BookingStatus, type: BookingType, scheduled = false, confirmations: RideConfirmations = {}, pickupStage?: PickupStage | null) {
   const ride = type === "RIDE";
   const tripStage = ride ? status === "PICKED_UP" ? confirmations.customerPickupConfirmedAt ? "On board" : "Pickup verified" : "Trip" : "Picked up";
-  const stages = ["Booked", "Accepted", tripStage, ride ? "Arrived" : "Delivered"];
+  const pickupLabel = ride && status === "ACCEPTED" && pickupStage === "ARRIVED" ? "Driver at pickup"
+    : ride && status === "ACCEPTED" && pickupStage === "HEADING" ? "Driver heading to pickup"
+    : "Accepted";
+  const stages = ["Booked", pickupLabel, tripStage, ride ? "Arrived" : "Delivered"];
   const current = stageIndex[status];
   const messages: Record<BookingStatus, string> = {
     PENDING: scheduled
@@ -25,8 +29,8 @@ export function customerProgress(status: BookingStatus, type: BookingType, sched
   return { stages, current, label: current < 0 ? "Cancelled" : stages[current], message: messages[status] };
 }
 
-export function customerStatusLabel(status: BookingStatus, type: BookingType = "DELIVERY", confirmations: RideConfirmations = {}) {
-  return customerProgress(status, type, false, confirmations).label;
+export function customerStatusLabel(status: BookingStatus, type: BookingType = "DELIVERY", confirmations: RideConfirmations = {}, pickupStage?: PickupStage | null) {
+  return customerProgress(status, type, false, confirmations, pickupStage).label;
 }
 
 const peso = new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", minimumFractionDigits: 0, maximumFractionDigits: 2 });

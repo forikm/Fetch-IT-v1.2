@@ -1,3 +1,5 @@
+import { bookingWithPickupStage } from "@/lib/customer-booking-pickup";
+import { pickupEvents } from "@/lib/pickup-progress";
 import { dispatchSelect } from '@/lib/matching-policy';
 import { withRequestLog, RateLimitError, limitRequests, safeErrorCode } from "@/lib/request-guard";
 import { bookingView, riderSelect } from "@/lib/db-data";
@@ -88,6 +90,7 @@ async function handleGET(req: NextRequest) {
         rider: { select: riderSelect },
         liveLocation: { select: { lat: true, lng: true, createdAt: true } },
         deliveryProofs: true,
+        events: pickupEvents,
       },
       take: pageSize + 1,
     }));
@@ -96,7 +99,7 @@ async function handleGET(req: NextRequest) {
     // rider-only artifact (see src/lib/ticket.ts) and never leaves the server
     // here.
     const page = bookings.slice(0, pageSize);
-    return NextResponse.json({ bookings: page.map(b => omitTicket(bookingView(b))), nextCursor: bookings.length > pageSize ? page[page.length - 1].id : null }, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({ bookings: page.map(booking => omitTicket(bookingView(bookingWithPickupStage(booking)))), nextCursor: bookings.length > pageSize ? page[page.length - 1].id : null }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof RateLimitError) throw error; return customerErrorResponse(error); }
 }

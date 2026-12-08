@@ -1,3 +1,5 @@
+import { bookingWithPickupStage } from "@/lib/customer-booking-pickup";
+import { pickupEvents } from "@/lib/pickup-progress";
 import { bookingView, riderSelect } from "@/lib/db-data";
 import { deliveryPhotoUrl } from "@/lib/epod-photo";
 // /api/bookings/[id]
@@ -29,6 +31,7 @@ async function get(_req: NextRequest, { params }: Params) {
       rider: { select: riderSelect },
       liveLocation: { select: { lat: true, lng: true, createdAt: true } },
       deliveryProofs: { orderBy: { createdAt: "desc" } },
+      events: pickupEvents,
     },
   }));
 
@@ -45,7 +48,7 @@ async function get(_req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
-  const view = omitTicket(bookingView(booking));
+  const view = omitTicket(bookingView(bookingWithPickupStage(booking)));
   // Only this authenticated owner's completed delivery exposes photo references.
   // Never send private Blob paths or historical inline image data to the client.
   const deliveryProofs = booking.type === "DELIVERY" && booking.status === "DELIVERED"

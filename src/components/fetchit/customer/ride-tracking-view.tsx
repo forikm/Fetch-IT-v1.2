@@ -33,38 +33,62 @@ export function RideTrackingView({ ride, onClose, onUpdated, onCancelled, readOn
   const showPayment = customerPaymentVisible(ride.type, status, ride.customerDropoffConfirmedAt);
   const { location: customerLocation, message: locationMessage, canRetry: canRetryLocation, retry: retryLocation } = useRideLocation(active);
   useTrackingUpdates<Booking>(ride.id, onUpdated);
-  return <div className="space-y-4">
-    <DialogHeader className="min-h-12 justify-center"><DialogTitle className="flex items-center gap-2"><Navigation className="h-5 w-5 text-primary" />Your ride · {ride.refCode}</DialogTitle><DialogDescription className="sr-only">Your driver, trip map and safety options.</DialogDescription></DialogHeader>
-    <BookingWaitStatus key={`wait:${ride.id}`} booking={ride} updatesPaused={readOnly || updatesPaused} onUpdated={onUpdated} />
-    {status === "ACCEPTED" ? <CustomerPickupProgress key={`pickup:${ride.id}`} bookingId={ride.id} compact /> : !awaitingAcceptance && !showConfirmation && <BookingTimeline status={status} type="RIDE" confirmations={ride} showStages={false} />}
-    {ride.rider && <section aria-label="Your driver" className="flex min-w-0 items-center gap-3 rounded-2xl border bg-card p-3">
-      <span aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-primary/10 font-semibold text-primary">{ride.rider.name.trim().split(/\s+/).slice(0,2).map(part => part[0]).join("")}</span>
-      <div className="min-w-0 flex-1"><RiderProfile bookingId={ride.id} {...ride.rider} type="RIDE" /><dl className="mt-1 flex flex-wrap gap-x-2 text-sm"><div className="flex gap-1"><dt className="sr-only">Vehicle</dt><dd>{VEHICLES[ride.vehicleClass]?.label ?? ride.vehicleClass}</dd></div><div className="flex gap-1"><dt className="sr-only">Plate number</dt><dd className="break-all font-semibold">{ride.rider.vehiclePlate || "Not available"}</dd></div></dl></div>
-    </section>}
-    <CustomerRideConfirmations key={`confirm:${ride.id}`} ride={ride} disabled={readOnly || updatesPaused} onUpdated={onUpdated} />
-    {status === "ACCEPTED" && ride.rider && !readOnly && <RidePickupOtp key={`${ride.id}:${ride.riderId}`} bookingId={ride.id} />}
-    {showPayment && <details key="payment" open={status === "IN_TRANSIT"} className="rounded-2xl border bg-card px-4">
-      <summary className="min-h-12 cursor-pointer py-3 text-base font-semibold">Payment, receipt &amp; help</summary>
-      <div className="pb-4"><BookingActions booking={ride} readOnly={readOnly} /></div>
-    </details>}
-    <section aria-label="Trip map" className="space-y-2">
-      <div className="relative h-64 overflow-hidden rounded-2xl border sm:h-80"><LiveTrackingMap showLiveStatus={active} vehicleClass={ride.vehicleClass} routeColor={RIDE_ROUTE_COLOR} key={ride.id} pickup={{lat:ride.pickupLat,lng:ride.pickupLng}} dropoff={{lat:ride.dropoffLat,lng:ride.dropoffLng}} rider={active && location ? {lat:location.lat,lng:location.lng} : null} customer={customerLocation} className="absolute inset-0 h-full w-full border-0 rounded-none" /></div>
-      {active && (paused ? <p role="status" className="text-sm font-medium text-amber-800 dark:text-amber-200">Live updates paused. Locations may be out of date.</p> : location?.createdAt && <p role="status" className="text-sm text-muted-foreground">{locationUpdateLabel(location.createdAt, Date.now(), "RIDE")}</p>)}
-      {locationMessage && !customerLocation && <p role="status" className="text-sm text-muted-foreground">{locationMessage}</p>}
-      {canRetryLocation && <Button type="button" variant="outline" className="min-h-12" onClick={retryLocation}>Retry my location</Button>}
-      <details className="text-sm text-muted-foreground"><summary className="min-h-12 cursor-pointer py-3">Map legend</summary><p>A · Pickup<br />B · Drop-off{active && location && <><br />Orange arrow · Driver</>}{customerLocation && <><br />Blue dot · You</>}</p></details>
-    </section>
-    <details className="rounded-2xl border bg-card px-4"><summary className="min-h-12 cursor-pointer py-3 text-base font-semibold">Trip details &amp; options</summary>
-      <div className="space-y-4 pb-4"><div className="space-y-3"><div><p className="text-sm text-muted-foreground">Pickup</p><p className="break-words font-medium">{ride.pickupLabel}</p></div><div><p className="text-sm text-muted-foreground">Drop-off</p><p className="break-words font-medium">{ride.dropoffLabel}</p></div><p className="flex justify-between gap-3"><span>Fare · {ride.passengers} {ride.passengers === 1 ? "passenger" : "passengers"}</span><strong>{formatPeso(ride.totalFare)}</strong></p>{ride.etaMinutes != null && <p className="text-sm text-muted-foreground">{routeTimeLabel("RIDE")}: about {ride.etaMinutes} min</p>}</div>
-      {status !== "CANCELLED" && <BookingTimeline status={status} type="RIDE" hideStatus />}
-      {ride.rider?.totalDeliveries != null && <dl className="flex justify-between text-sm"><dt>Driver’s completed bookings</dt><dd>{ride.rider.totalDeliveries}</dd></dl>}
-      {!showPayment && <BookingActions booking={ride} readOnly={readOnly} />}
-      {["PENDING","MATCHED","ACCEPTED"].includes(status) && <CancelBooking bookingId={ride.id} readOnly={readOnly} onCancelled={() => { onUpdated({status:"CANCELLED"}); onCancelled?.(); }} />}
-      <Button variant="outline" className="w-full" onClick={onClose}>Back to bookings</Button></div>
-    </details>
-    <div className="sticky bottom-0 z-20 -mx-4 flex items-center justify-end gap-2 border-t bg-background/95 px-4 py-2 backdrop-blur">
+  return <div data-service-kind="RIDE" className="flex min-h-0 flex-1 flex-col">
+    <DialogHeader className="min-h-16 shrink-0 justify-center border-b px-4 pr-16 text-left sm:px-6 sm:pr-16">
+      <DialogTitle className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <Navigation aria-hidden="true" className="service-ink size-5 shrink-0" />Your ride
+        <span className="text-xs font-medium text-muted-foreground [overflow-wrap:anywhere]">{ride.refCode}</span>
+      </DialogTitle>
+      <DialogDescription className="sr-only">Your driver, trip map and safety options.</DialogDescription>
+    </DialogHeader>
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6">
+      <BookingWaitStatus key={`wait:${ride.id}`} booking={ride} updatesPaused={readOnly || updatesPaused} onUpdated={onUpdated} />
+      {status === "ACCEPTED" ? <CustomerPickupProgress key={`pickup:${ride.id}:${ride.riderId}`} bookingId={ride.id} pickupStage={ride.pickupStage} compact /> : !awaitingAcceptance && !showConfirmation && <BookingTimeline status={status} type="RIDE" confirmations={ride} showStages={false} />}
+      {ride.rider && <section aria-label="Your driver" className="min-w-0 space-y-3 rounded-2xl border bg-card p-3.5">
+        <div className="flex min-w-0 items-start gap-3">
+          <span aria-hidden="true" className="service-ink mt-0.5 grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 font-semibold">{ride.rider.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("")}</span>
+          <div className="min-w-0 flex-1">
+            <RiderProfile bookingId={ride.id} {...ride.rider} type="RIDE" compact />
+            <dl className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+              <div><dt className="sr-only">Vehicle</dt><dd>{VEHICLES[ride.vehicleClass]?.label ?? ride.vehicleClass}</dd></div>
+              <div className="min-w-0 rounded-md border bg-background px-2 py-0.5">
+                <dt className="sr-only">Plate number</dt>
+                <dd className="font-semibold tracking-wide [overflow-wrap:anywhere]">{ride.rider.vehiclePlate || "Plate unavailable"}</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+        {status === "ACCEPTED" && !readOnly && <RidePickupOtp key={`${ride.id}:${ride.riderId}`} bookingId={ride.id} driverAtPickup={ride.pickupStage === "ARRIVED"} />}
+      </section>}
+      <CustomerRideConfirmations key={`confirm:${ride.id}`} ride={ride} disabled={readOnly || updatesPaused} onUpdated={onUpdated} />
+      {showPayment && <details key="payment" open={status === "IN_TRANSIT"} className="rounded-2xl border bg-card px-4">
+        <summary className="min-h-12 cursor-pointer py-3 text-base font-semibold">Payment, receipt &amp; help</summary>
+        <div className="pb-4"><BookingActions booking={ride} readOnly={readOnly} /></div>
+      </details>}
+      <section aria-label="Trip map" className="space-y-2">
+        <div className="relative h-[clamp(12rem,34dvh,18rem)] overflow-hidden rounded-2xl border sm:h-80"><LiveTrackingMap showLiveStatus={active} vehicleClass={ride.vehicleClass} routeColor={RIDE_ROUTE_COLOR} key={ride.id} pickup={{lat:ride.pickupLat,lng:ride.pickupLng}} dropoff={{lat:ride.dropoffLat,lng:ride.dropoffLng}} rider={active && location ? {lat:location.lat,lng:location.lng} : null} customer={customerLocation} className="absolute inset-0 h-full w-full border-0 rounded-none" /></div>
+        {active && (paused ? <p role="status" className="text-sm font-medium text-amber-800 dark:text-amber-200">Live map paused.</p> : location?.createdAt && <p role="status" className="text-sm text-muted-foreground">{locationUpdateLabel(location.createdAt, Date.now(), "RIDE")}</p>)}
+        <details className="text-sm text-muted-foreground">
+          <summary className="min-h-12 cursor-pointer py-3">Map details</summary>
+          <div className="space-y-2">
+            <p>A · Pickup<br />B · Drop-off{active && location && <><br />Orange arrow · Driver</>}{customerLocation && <><br />Blue dot · You</>}</p>
+            {locationMessage && !customerLocation && <p role="status">{locationMessage}</p>}
+            {canRetryLocation && <Button type="button" variant="outline" className="min-h-12" onClick={retryLocation}>Retry my location</Button>}
+          </div>
+        </details>
+      </section>
+      <details className="rounded-2xl border bg-card px-4"><summary className="min-h-12 cursor-pointer py-3 text-base font-semibold">Trip details &amp; options</summary>
+        <div className="space-y-4 pb-4"><div className="space-y-3"><div><p className="text-sm text-muted-foreground">Pickup</p><p className="break-words font-medium">{ride.pickupLabel}</p></div><div><p className="text-sm text-muted-foreground">Drop-off</p><p className="break-words font-medium">{ride.dropoffLabel}</p></div><p className="flex justify-between gap-3"><span>Fare · {ride.passengers} {ride.passengers === 1 ? "passenger" : "passengers"}</span><strong>{formatPeso(ride.totalFare)}</strong></p>{ride.etaMinutes != null && <p className="text-sm text-muted-foreground">{routeTimeLabel("RIDE")}: about {ride.etaMinutes} min</p>}</div>
+        {status !== "CANCELLED" && <BookingTimeline status={status} type="RIDE" confirmations={ride} pickupStage={ride.pickupStage} hideStatus />}
+        {ride.rider?.totalDeliveries != null && <dl className="flex justify-between text-sm"><dt>Driver’s completed bookings</dt><dd>{ride.rider.totalDeliveries}</dd></dl>}
+        {!showPayment && <BookingActions booking={ride} readOnly={readOnly} />}
+        {["PENDING","MATCHED","ACCEPTED"].includes(status) && <CancelBooking bookingId={ride.id} readOnly={readOnly} onCancelled={() => { onUpdated({status:"CANCELLED"}); onCancelled?.(); }} />}
+        <Button variant="outline" className="w-full" onClick={onClose}>Back to bookings</Button></div>
+      </details>
+    </div>
+    <footer className="flex shrink-0 items-center justify-end gap-2 border-t bg-background px-4 py-2 sm:px-6">
       {ride.rider?.phone && <Button asChild variant="ghost" className="min-h-12"><a href={`tel:${ride.rider.phone}`} aria-label={`Call ${ride.rider.name}`}><Phone />Call driver</a></Button>}
       <RideSosButton key={ride.id} bookingId={ride.id} canAlert={active} disabled={readOnly} />
-    </div>
+    </footer>
   </div>;
 }

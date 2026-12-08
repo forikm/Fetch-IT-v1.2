@@ -1,6 +1,7 @@
 "use client";
 import { useCustomerOverlayHistory } from "@/hooks/use-customer-overlay-history";
 import { useEffect, useId, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { RiderReviews } from "./rider-reviews";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -23,8 +24,8 @@ export function RiderProfileDetails({ profile, roleLabel = "rider", reviewsEndpo
   </div>;
 }
 
-export function RiderProfile({ bookingId, id, name, rating, ratingCount, type = "DELIVERY" }: {
-  bookingId: string; id?: string; name: string; rating: number; ratingCount?: number; type?: "RIDE" | "DELIVERY";
+export function RiderProfile({ bookingId, id, name, rating, ratingCount, type = "DELIVERY", compact = false }: {
+  bookingId: string; id?: string; name: string; rating: number; ratingCount?: number; type?: "RIDE" | "DELIVERY"; compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   useCustomerOverlayHistory(open, () => setOpen(false));
@@ -46,7 +47,21 @@ export function RiderProfile({ bookingId, id, name, rating, ratingCount, type = 
     return () => controller.abort();
   }, [bookingId, id, name, open, retry]);
   return <>
-    <button type="button" onClick={() => setOpen(true)} className="min-h-12 min-w-12 text-left rounded-md focus-visible:outline-2 focus-visible:outline-ring" aria-label={`View ${name}'s ${type === "RIDE" ? "driver" : "rider"} profile`}><span className="block font-semibold break-words">{name}</span><span className="block text-xs text-muted-foreground">{ratingCount ? `★ ${rating.toFixed(1)} · ${ratingCount} ${ratingCount === 1 ? "rating" : "ratings"}` : `New ${type === "RIDE" ? "driver" : "rider"} · No ratings yet`} · View profile & reviews</span></button>
+    <button
+      type="button"
+      onClick={() => setOpen(true)}
+      className={compact ? "flex min-h-12 w-full items-center justify-between gap-2 rounded-md text-left focus-visible:outline-2 focus-visible:outline-ring" : "min-h-12 min-w-12 text-left rounded-md focus-visible:outline-2 focus-visible:outline-ring"}
+      aria-label={`View ${name}'s ${type === "RIDE" ? "driver" : "rider"} profile`}
+    >
+      <span className="min-w-0">
+        <span className="block font-semibold [overflow-wrap:anywhere]">{name}</span>
+        <span className="block text-xs text-muted-foreground">
+          {ratingCount ? `★ ${rating.toFixed(1)} · ${ratingCount} ${ratingCount === 1 ? "rating" : "ratings"}` : `New ${type === "RIDE" ? "driver" : "rider"}`}
+          {!compact && " · View profile & reviews"}
+        </span>
+      </span>
+      {compact && <ChevronRight aria-hidden="true" className="service-ink size-5 shrink-0" />}
+    </button>
     <Dialog open={open} onOpenChange={setOpen}><DialogContent className="sm:max-w-md max-h-[85vh] overflow-y-auto"><DialogHeader><DialogTitle>{type === "RIDE" ? "Driver profile" : "Rider profile"}</DialogTitle><DialogDescription>Your Fetch-It booking partner.</DialogDescription></DialogHeader>{profile ? <RiderProfileDetails profile={profile} reviewsInitiallyOpen reviewsEndpoint={`/api/bookings/${bookingId}/rider/reviews`} roleLabel={type === "RIDE" ? "driver" : "rider"} /> : error ? <div role="alert"><p className="text-sm text-destructive">{error}</p><Button variant="outline" className="mt-3" onClick={() => setRetry(value => value + 1)}>Retry</Button></div> : <p role="status" className="text-sm text-muted-foreground">Loading profile…</p>}</DialogContent></Dialog>
   </>;
 }

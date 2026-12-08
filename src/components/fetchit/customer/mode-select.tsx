@@ -54,34 +54,39 @@ export function ModeSelect() {
   }, [userId, observeRatings]);
   useEffect(() => { let cancelled = false; queueMicrotask(() => { if (!cancelled) void load(); }); const reconnect = () => { void load(); }; window.addEventListener("online", reconnect); return () => { cancelled = true; request.current++; window.removeEventListener("online", reconnect); }; }, [load]);
   const { offline } = useBookingUpdates<Booking>(userId, "ALL", updates => { request.current++; observeRatings(updates); setBookings(updates.filter(booking => !["DELIVERED", "CANCELLED"].includes(booking.status))); setSavedAt(null); setLoading(false); setError(""); });
-  const activeBookings = <section aria-labelledby="active-heading" className="space-y-3">
-      <h2 id="active-heading" className="text-lg font-semibold">Track a booking</h2>
-      {(savedAt || offline || !online) && <p role="status" className="text-sm text-muted-foreground">{savedAt ? "Saved · updated " + new Date(savedAt).toLocaleString() : "Updates paused"} · {online && !offline ? "Checking for updates…" : "Reconnect for current status."}</p>}
-      {loading ? <div role="status" className="animate-pulse rounded-2xl border bg-muted p-5 motion-reduce:animate-none">Loading your bookings…</div> : error ? <RequestError message={error} onRetry={() => void load()} /> : bookings.length ? bookings.slice(0, 3).map(booking => <button key={booking.id} type="button" data-service-kind={booking.type} aria-label={`Open booking ${booking.refCode}`} onClick={() => useAppStore.getState().openBookingSummary(booking.id, booking.type === "RIDE" ? "ride" : "delivery", "tracking")} className={`${motionStyles.action} flex w-full min-w-0 items-center gap-3 service-surface rounded-2xl border p-4 text-left focus-visible:outline-2 focus-visible:outline-ring`}>
-        {booking.type === "RIDE" ? <Car aria-hidden="true" className="service-ink size-6 shrink-0" /> : <Package aria-hidden="true" className="service-ink size-6 shrink-0" />}
-        <span className="min-w-0 flex-1 space-y-1"><span className="flex flex-wrap items-center gap-2"><StatusBadge status={booking.status} type={booking.type} /><span className="text-xs text-muted-foreground">{booking.refCode}</span></span><span className="block break-words text-base font-semibold">{booking.dropoffLabel}</span><span className="service-ink block text-sm font-medium">{booking.type === "RIDE" ? "View ride & safety" : "Track delivery"}</span></span><ArrowRight data-customer-action-arrow aria-hidden="true" className="service-ink size-5 shrink-0" />
-      </button>) : <p className="rounded-2xl border bg-card p-4 text-base text-muted-foreground">No active bookings.</p>}
-    </section>;
+  const supportLabel = online ? "Message support" : "Open offline support";
+  const supportIcon = <MessageCircle aria-hidden="true" className="size-6" />;
+  const supportLink = online
+    ? <Link href="/help?message=1" aria-label={supportLabel} title={supportLabel}>{supportIcon}</Link>
+    : <a href="/help" aria-label={supportLabel} title={supportLabel}>{supportIcon}</a>;
+  const activeBookings = bookings.length > 0 || !!error;
+
   return <CustomerAppShell selected="home" title="Home">
-    <div className="space-y-6 pb-16">
+    <div className="space-y-6 sm:pb-16">
+      <section aria-labelledby={activeBookings ? "active-heading" : undefined} aria-label={activeBookings ? undefined : "Support"} className={activeBookings ? "space-y-3" : "flex justify-end sm:hidden"}>
+        <div className="flex w-full items-center justify-between gap-3">
+          {activeBookings && <h2 id="active-heading" className="text-lg font-semibold">Track a booking</h2>}
+          <Button asChild size="icon" className="ml-auto size-12 shrink-0 rounded-full sm:hidden">
+            {supportLink}
+          </Button>
+        </div>
+        {activeBookings && <>
+          {(savedAt || offline || !online) && <p role="status" className="text-sm text-muted-foreground">{savedAt ? "Saved · updated " + new Date(savedAt).toLocaleString() : "Updates paused"} · {online && !offline ? "Checking for updates…" : "Reconnect for current status."}</p>}
+          {loading ? <div role="status" className="animate-pulse rounded-2xl border bg-muted p-5 motion-reduce:animate-none">Loading bookings…</div> : error ? <RequestError message={error} onRetry={() => void load()} /> : bookings.slice(0, 3).map(booking => <button key={booking.id} type="button" data-service-kind={booking.type} onClick={() => useAppStore.getState().openBookingSummary(booking.id, booking.type === "RIDE" ? "ride" : "delivery", "tracking")} className={motionStyles.action + " flex w-full min-w-0 items-center gap-3 service-surface rounded-2xl border p-4 text-left focus-visible:outline-2 focus-visible:outline-ring"}>
+            {booking.type === "RIDE" ? <Car aria-hidden="true" className="service-ink size-6 shrink-0" /> : <Package aria-hidden="true" className="service-ink size-6 shrink-0" />}
+            <span className="sr-only">{booking.type === "RIDE" ? "Track ride" : "Track delivery"}</span>
+            <span className="min-w-0 flex-1 space-y-1">
+              <span className="flex flex-wrap items-center gap-2"><StatusBadge status={booking.status} type={booking.type} confirmations={booking} pickupStage={booking.pickupStage} /><span className="text-xs text-muted-foreground">{booking.refCode}</span></span>
+              <span className="block [overflow-wrap:anywhere] text-base font-semibold">{booking.dropoffLabel}</span>
+            </span>
+            <ArrowRight data-customer-action-arrow aria-hidden="true" className="service-ink size-5 shrink-0" />
+          </button>)}
+        </>}
+      </section>
       <CustomerHome />
-      {(bookings.length > 0 || error) && activeBookings}
     </div>
-    <Button
-      asChild
-      size="icon"
-      data-customer-fixed
-      className="fixed right-[calc(1rem+env(safe-area-inset-right))] bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-20 size-14 rounded-full border border-primary/20 shadow-lg motion-reduce:transition-none sm:right-[calc(1.5rem+env(safe-area-inset-right))] sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] sm:size-14"
-    >
-      {online ? (
-        <Link href="/help?message=1" aria-label="Message support" title="Message support">
-          <MessageCircle aria-hidden="true" className="size-6" />
-        </Link>
-      ) : (
-        <a href="/help" aria-label="Open offline support" title="Open offline support">
-          <MessageCircle aria-hidden="true" className="size-6" />
-        </a>
-      )}
+    <Button asChild size="icon" data-customer-fixed className="fixed right-[calc(1.5rem+env(safe-area-inset-right))] bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-20 hidden size-14 rounded-full border border-primary/20 shadow-lg motion-reduce:transition-none sm:inline-flex">
+      {supportLink}
     </Button>
     {ratingBooking && <BookingActions key={"home-rating:" + ratingBooking.id} booking={ratingBooking} completionReminder onDismissReminder={dismissRating} readOnly={!online || offlineAccess || !!savedAt} />}
   </CustomerAppShell>;

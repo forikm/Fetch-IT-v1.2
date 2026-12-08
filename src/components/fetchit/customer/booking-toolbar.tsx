@@ -22,13 +22,13 @@ export function BookingToolbar({ isRide, tab, onTab, onService, onBook, status, 
   refreshDisabled: boolean;
   onRefresh: () => void;
 }) {
-  return <section aria-label="Booking controls" className="min-w-0 space-y-3 rounded-2xl border bg-card p-3 sm:p-4">
+  return <section aria-label="Booking controls" className="min-w-0 space-y-2 rounded-2xl border bg-card p-3 sm:space-y-3 sm:p-4">
     <div role="group" aria-label="Start a booking" className="grid grid-cols-2 gap-3">
       {bookingServices.map(({ value, label, action, Icon }) => (
-        <button key={value} type="button" data-service-kind={value} aria-haspopup="dialog" onClick={() => onBook(value)} className="service-surface service-ink flex min-w-0 flex-col items-start gap-2 rounded-xl border p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-transform motion-safe:active:scale-[0.98]">
+        <button key={value} type="button" data-service-kind={value} aria-haspopup="dialog" onClick={() => onBook(value)} className="service-surface service-ink flex min-h-12 min-w-0 items-center gap-2 rounded-xl border px-2.5 py-2 text-left sm:flex-col sm:items-start sm:p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-safe:transition-transform motion-safe:active:scale-[0.98]">
           <Icon aria-hidden="true" className="size-5 shrink-0" />
-          <span className="text-base font-semibold">{label}</span>
-          <span className="flex w-full items-center justify-between gap-1 text-sm">{action}<ArrowRight aria-hidden="true" className="size-4 shrink-0" /></span>
+          <span aria-hidden="true" className="hidden text-base font-semibold sm:block">{label}</span>
+          <span className="flex w-full items-center justify-between gap-1 text-sm font-medium">{action}<ArrowRight aria-hidden="true" className="hidden size-4 shrink-0 sm:block" /></span>
         </button>
       ))}
     </div>
@@ -43,7 +43,7 @@ export function BookingToolbar({ isRide, tab, onTab, onService, onBook, status, 
     </div>
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
       <p role="status" className={`min-w-0 self-center text-sm leading-relaxed ${paused ? "font-medium text-foreground" : "text-muted-foreground"}`}>{status}</p>
-      <select data-service-kind={isRide ? "ride" : "delivery"} aria-label="Filter bookings by service" value={isRide ? "ride" : "delivery"} onChange={event => onService(event.target.value === "ride" ? "ride" : "delivery")} className="service-ink min-h-11 rounded-lg border bg-background px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring">
+      <select data-service-kind={isRide ? "ride" : "delivery"} aria-label="Filter bookings by service" value={isRide ? "ride" : "delivery"} onChange={event => onService(event.target.value === "ride" ? "ride" : "delivery")} className="service-ink min-h-12 rounded-lg border bg-background px-2.5 text-sm focus-visible:outline-2 focus-visible:outline-ring">
         <option value="ride">Rides</option>
         <option value="delivery">Deliveries</option>
       </select>

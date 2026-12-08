@@ -112,3 +112,20 @@ test("customer pickup estimates appear only while the driver reports heading to 
  assert.equal(Object.hasOwn(data.pickupProgress,"lat"),false);
  await app.post("ARRIVED");data=await(await app.getCustomer()).json();assert.equal(data.pickupProgress.etaMinutes,null);
 });
+
+test("customer cards show arrival only for the current accepted ride assignment", () => {
+ const progress = load(path.join(root, "src/lib/pickup-progress.ts"));
+ const { bookingWithPickupStage } = load(path.join(root, "src/lib/customer-booking-pickup.ts"), { "./pickup-progress": progress });
+ const { customerStatusLabel } = load(path.join(root, "src/lib/customer-booking-ui.ts"));
+ const arrival = { riderId: "rider-1", reason: "PICKUP_PROGRESS:ARRIVED", createdAt: new Date("2026-12-08T00:02:00Z") };
+ const booking = { type: "RIDE", status: "ACCEPTED", riderId: "rider-1", createdAt: new Date("2026-12-08T00:00:00Z"), events: [arrival] };
+ const initial = bookingWithPickupStage({ ...booking, events: [] });
+ const arrived = bookingWithPickupStage(booking);
+ assert.equal(customerStatusLabel(initial.status, initial.type, {}, initial.pickupStage), "Accepted");
+ assert.equal(customerStatusLabel(arrived.status, arrived.type, {}, arrived.pickupStage), "Driver at pickup");
+ assert.equal(Object.hasOwn(arrived, "events"), false);
+ assert.equal(bookingWithPickupStage({ ...booking, riderId: "rider-2" }).pickupStage, "ACCEPTED");
+ assert.equal(bookingWithPickupStage({ ...booking, matchedAt: new Date("2026-12-08T00:03:00Z") }).pickupStage, "ACCEPTED");
+ assert.equal(bookingWithPickupStage({ ...booking, status: "PICKED_UP" }).pickupStage, null);
+ assert.equal(bookingWithPickupStage({ ...booking, type: "DELIVERY" }).pickupStage, null);
+});

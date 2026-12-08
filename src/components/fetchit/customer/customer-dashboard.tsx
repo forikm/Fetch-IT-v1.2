@@ -11,6 +11,7 @@ import { BookingWaitStatus } from "./booking-wait-status";
 import { DeliveryReceipt } from "./delivery-receipt";
 import { BookingRatingGate } from "./booking-rating-gate";
 import { isAwaitingAcceptance, mergeBookingUpdate } from "@/lib/booking-wait";
+import type { PickupStage } from "@/lib/pickup-progress";
 import { isActiveBooking } from "@/lib/booking-status-query";
 import { BookingSummary } from "../shared/booking-summary";
 import { BookingTimeline } from "../shared/booking-timeline";
@@ -139,6 +140,7 @@ export interface Booking {
   deliveredAt?: string | null;
   customerPickupConfirmedAt?: string | null;
   customerDropoffConfirmedAt?: string | null;
+  pickupStage?: PickupStage | null;
   customer: { id: string; name: string; phone: string | null };
   rider: {
     id: string;
@@ -373,7 +375,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
     setTrackingBooking((previous) => {
       const latest = updated.find((booking) => booking.id === previous?.id);
       // The dialog owns fresh GPS/proof data; list status patches must preserve it.
-      return previous && latest ? mergeBookingUpdate(previous, { status: latest.status, etaMinutes: latest.etaMinutes, riderId: latest.riderId, rider: latest.rider, customerPickupConfirmedAt: latest.customerPickupConfirmedAt, customerDropoffConfirmedAt: latest.customerDropoffConfirmedAt, updatedAt: latest.updatedAt }) : previous;
+      return previous && latest ? mergeBookingUpdate(previous, { status: latest.status, etaMinutes: latest.etaMinutes, riderId: latest.riderId, rider: latest.rider, customerPickupConfirmedAt: latest.customerPickupConfirmedAt, customerDropoffConfirmedAt: latest.customerDropoffConfirmedAt, pickupStage: latest.pickupStage, updatedAt: latest.updatedAt }) : previous;
     });
   });
   const showSavedNotice = savedAt !== null && (!refreshing || !online || offlineAccess);
@@ -457,7 +459,10 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
 
       {/* Tracking modal */}
       <Dialog open={!!trackingBooking} onOpenChange={(o) => !o && setTrackingBooking(null)}>
-        <DialogContent className="mobile-fullscreen-dialog top-0 left-0 h-dvh w-screen max-w-none max-h-dvh translate-x-0 translate-y-0 rounded-none p-4 sm:top-1/2 sm:left-1/2 sm:h-auto sm:w-full sm:max-w-2xl sm:max-h-[92vh] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg sm:p-6 overflow-y-auto">
+        <DialogContent className={cn(
+          "mobile-fullscreen-dialog top-0 left-0 h-dvh w-screen max-w-none max-h-dvh translate-x-0 translate-y-0 rounded-none sm:top-1/2 sm:left-1/2 sm:h-auto sm:w-full sm:max-w-2xl sm:max-h-[92vh] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg",
+          trackingBooking?.type === "RIDE" ? "flex flex-col gap-0 overflow-hidden p-0" : "overflow-y-auto p-4 sm:p-6",
+        )}>
           {trackingBooking && (trackingBooking.type === "RIDE" ? (
             <RideTrackingView key={trackingBooking.id} ride={trackingBooking} updatesPaused={offline} readOnly={!online || offlineAccess || !!savedAt} onClose={() => setTrackingBooking(null)} onCancelled={load} onUpdated={handleTrackingUpdate} />
           ) : (

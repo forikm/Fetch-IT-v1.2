@@ -1,3 +1,5 @@
+import { bookingWithPickupStage } from "@/lib/customer-booking-pickup";
+import { pickupEvents } from "@/lib/pickup-progress";
 import { dispatchSelect } from '@/lib/matching-policy';
 import { bookingView, riderSelect } from "@/lib/db-data";
 import { NextRequest, NextResponse } from "next/server";
@@ -48,13 +50,13 @@ async function get(req: NextRequest) {
       select: { dispatch: { select: dispatchSelect },
         id: true, refCode: true, type: true, status: true, updatedAt: true,
         createdAt: true, cancellationReason: true, scheduledAt: true, dropoffLabel: true, etaMinutes: true, riderId: true,
-        customerPickupConfirmedAt: true, customerDropoffConfirmedAt: true,
+        customerPickupConfirmedAt: true, customerDropoffConfirmedAt: true, matchedAt: true, events: pickupEvents,
         rider: { select: riderSelect },
         // Coordinates are needed only while the tracking dialog is open.
         ...(onlyTracked ? { liveLocation: { select: { lat: true, lng: true, createdAt: true } } } : {}),
       },
     }));
-    return privateResult({ bookings: bookings.map(bookingView) });
+    return privateResult({ bookings: bookings.map(booking => bookingView(bookingWithPickupStage(booking))) });
   } catch (error) { return customerErrorResponse(error); }
 }
 export const GET = withBookingTelemetry("status", get);

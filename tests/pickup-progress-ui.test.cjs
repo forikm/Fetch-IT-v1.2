@@ -52,7 +52,7 @@ test("manual retries handle a second network failure without an unhandled reject
 });
 
 test("compact customer pickup status stops claiming it is loading after a completed response",async()=>{
- for(const [progress,message] of [[{stage:"ACCEPTED",at:null},/Waiting for your driver/],[{stage:"HEADING",at:new Date().toISOString()},/current pickup estimate is unavailable/],[null,/booking status changed/]]){
+ for(const [progress,message] of [[{stage:"ACCEPTED",at:null},/Driver accepted/],[{stage:"HEADING",at:new Date().toISOString()},/Driver heading to pickup/],[{stage:"ARRIVED",at:new Date().toISOString()},/Driver at pickup/],[null,/Booking status changed/]]){
   const app=fixture(path.join(root,"src/components/fetchit/customer/pickup-progress.tsx"),"CustomerPickupProgress",()=>Response.json({pickupProgress:progress}),{compact:true});app.render();await app.poll();
   assert.match(text(app.render()),message);assert.doesNotMatch(text(app.render()),/Checking pickup arrival/);
  }
