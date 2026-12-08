@@ -57,7 +57,7 @@ export function CustomerBookingCard({ booking, readOnly, onTrack, onRefresh, onR
         <strong>{formatPeso(booking.totalFare)}</strong>
       </p>
 
-      {booking.rider && <div className="flex items-center gap-3 rounded-lg border bg-muted/30 p-3">
+      {booking.rider && !isAwaitingAcceptance(booking.status) && <div className="flex items-center gap-3 rounded-lg border bg-muted/30 p-3">
         <div className="grid place-items-center h-9 w-9 rounded-full border service-surface service-ink shrink-0"><Truck className="h-4 w-4" /></div>
         <div className="flex-1 min-w-0">
           <RiderProfile bookingId={booking.id} {...booking.rider} type={booking.type} />

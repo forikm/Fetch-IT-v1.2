@@ -1,5 +1,4 @@
-import { bookingWithPickupStage } from "@/lib/customer-booking-pickup";
-import { pickupEvents } from "@/lib/pickup-progress";
+import { bookingWithPickupStage, customerBookingEvents } from "@/lib/customer-booking-pickup";
 import { dispatchSelect } from '@/lib/matching-policy';
 import { withRequestLog, RateLimitError, limitRequests, safeErrorCode } from "@/lib/request-guard";
 import { bookingView, riderSelect } from "@/lib/db-data";
@@ -90,7 +89,7 @@ async function handleGET(req: NextRequest) {
         rider: { select: riderSelect },
         liveLocation: { select: { lat: true, lng: true, createdAt: true } },
         deliveryProofs: true,
-        events: pickupEvents,
+        events: customerBookingEvents,
       },
       take: pageSize + 1,
     }));

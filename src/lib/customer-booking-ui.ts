@@ -13,7 +13,7 @@ export function customerProgress(status: BookingStatus, type: BookingType, sched
   const pickupLabel = ride && status === "ACCEPTED" && pickupStage === "ARRIVED" ? "Driver at pickup"
     : ride && status === "ACCEPTED" && pickupStage === "HEADING" ? "Driver heading to pickup"
     : "Accepted";
-  const stages = ["Booked", pickupLabel, tripStage, ride ? "Arrived" : "Delivered"];
+  const stages = [status === "MATCHED" ? ride ? "Driver matched" : "Rider matched" : "Booked", pickupLabel, tripStage, ride ? "Arrived" : "Delivered"];
   const current = stageIndex[status];
   const messages: Record<BookingStatus, string> = {
     PENDING: scheduled

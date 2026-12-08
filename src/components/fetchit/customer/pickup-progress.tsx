@@ -6,6 +6,7 @@ import { useVisiblePoll } from "@/hooks/use-visible-poll";
 import { customerResponse } from "@/lib/customer-request";
 import type { PickupProgress as Progress, PickupStage } from "@/lib/pickup-progress";
 import { Button } from "@/components/ui/button";
+import { BookingFeedbackCard } from "./booking-feedback-card";
 export function CustomerPickupProgress({ bookingId, pickupStage, compact = false }: { bookingId: string; pickupStage?: PickupStage | null; compact?: boolean }) {
   const online = useOnlineStatus();
   const [progress, setProgress] = useState<(Progress & { etaMinutes?: number | null; etaLocationAt?: string | null }) | null>(null);
@@ -28,14 +29,7 @@ export function CustomerPickupProgress({ bookingId, pickupStage, compact = false
     const message = !online ? "Reconnect for pickup updates." : error ? null : hasEstimate ? `About ${progress.etaMinutes} min to pickup` :
       !loaded && !stage ? "Checking pickup arrival…" : null;
     const Icon = stage === "ARRIVED" ? MapPin : stage === "HEADING" ? Route : Check;
-    return <section aria-label="Pickup arrival" className="service-surface rounded-2xl border p-3.5">
-      <div className="flex items-center gap-3" role="status" aria-atomic="true">
-        <span className="service-ink grid size-10 shrink-0 place-items-center rounded-full bg-primary/10"><Icon className="size-5" aria-hidden="true" /></span>
-        <div className="min-w-0">
-          <h3 className="text-lg leading-tight font-semibold">{compactHeading}</h3>
-          {message && <p className="mt-0.5 text-sm text-muted-foreground">{message}</p>}
-        </div>
-      </div>
+    return <BookingFeedbackCard title={compactHeading} label={stage === "ARRIVED" ? "Pickup" : stage === "HEADING" ? "On the way" : "Booking accepted"} message={message} icon={Icon}>
       {hasEstimate && <details className="mt-1 text-sm text-muted-foreground">
         <summary className="min-h-12 cursor-pointer py-3">About this estimate</summary>
         <p>Based on distance and vehicle speed. Traffic and waiting may change it.</p>
@@ -43,7 +37,7 @@ export function CustomerPickupProgress({ bookingId, pickupStage, compact = false
         {progress?.etaLocationAt && <p className="mt-2">Based on driver location at {new Date(progress.etaLocationAt).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" })} (PH time).</p>}
       </details>}
       {error && <div role="alert" className="space-y-2 text-sm"><p>{error}</p><Button type="button" variant="outline" onClick={() => void refresh().catch(() => {})}>Retry pickup progress</Button></div>}
-    </section>;
+    </BookingFeedbackCard>;
   }
   return <section className="space-y-2 rounded-xl border bg-primary/5 p-4" aria-label="Pickup arrival">
     <div role="status"><p className="font-semibold">{heading}</p><p className="mt-1 text-sm text-muted-foreground">{progress?.stage === "ARRIVED" ? "Check the driver’s name and plate. Share your pickup code only when you meet, before boarding." : progress?.stage === "HEADING" ? "Your driver confirmed they’re heading to your pickup point." : loaded && !progress ? "Your booking status has changed. Refresh bookings for the latest details." : loaded ? "Waiting for your driver to confirm they’re heading to pickup." : "Checking your driver’s pickup progress…"}</p></div>

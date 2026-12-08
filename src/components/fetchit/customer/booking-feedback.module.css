@@ -1,0 +1,85 @@
+.card {
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  background: var(--card);
+  padding: 1rem;
+}
+
+.surface {
+  --feedback-ink: var(--primary);
+  --feedback-strong: var(--primary);
+}
+
+.surface[data-tone="warning"] {
+  --feedback-ink: light-dark(#966026, #f0c189);
+  --feedback-strong: light-dark(#704411, #f7cea2);
+}
+
+.icon,
+.badge {
+  background-color: color-mix(in oklab, var(--feedback-ink) 12%, transparent);
+  color: var(--feedback-strong);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: .375rem;
+  border-radius: 999px;
+  padding: .25rem .625rem;
+  font-size: .75rem;
+  font-weight: 600;
+}
+
+.badge::before {
+  width: .325rem;
+  height: .325rem;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+  content: "";
+}
+
+.paid {
+  color: var(--primary);
+}
+
+.scan {
+  height: 2px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--feedback-ink) 19%, transparent);
+}
+
+.scan::after {
+  display: block;
+  width: 35%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent, var(--feedback-ink));
+  content: "";
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .content {
+    animation: feedback-enter 280ms cubic-bezier(.2,.8,.2,1) both;
+  }
+
+  .scan::after {
+    animation: feedback-search 2.3s ease-in-out 2 both;
+  }
+
+  .actions :is(button, a):active:not(:disabled) {
+    scale: .985;
+  }
+}
+
+@keyframes feedback-enter {
+  from { opacity: .45; translate: 0 5px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes feedback-search {
+  from { translate: -100% 0; }
+  to { translate: 285% 0; }
+}

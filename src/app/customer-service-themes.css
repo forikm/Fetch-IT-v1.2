@@ -149,7 +149,22 @@
   --input: #a594ac;
 }
 
-:root[data-customer-service="ride"] {
+/* Portaled booking screens use the service of the open booking. */
+[data-booking-feedback-theme] {
+  --background: var(--customer-background-target);
+  --card: var(--customer-card);
+  --primary: var(--customer-primary);
+  --ring: var(--primary);
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  color: var(--foreground);
+}
+
+:root[data-customer-service="ride"],
+[data-booking-feedback-theme="RIDE"] {
   --customer-background-target: #eef7ef;
   --customer-card: var(--ride-card);
   --customer-primary: var(--ride-accent);
@@ -163,7 +178,8 @@
   --input: #628075;
 }
 
-:root.dark[data-customer-service="ride"] {
+:root.dark[data-customer-service="ride"],
+.dark [data-booking-feedback-theme="RIDE"] {
   --customer-background-target: #1a2422;
   --customer-card: var(--ride-card);
   --customer-primary: var(--ride-accent);
@@ -178,7 +194,8 @@
   --input: #88a498;
 }
 
-:root[data-customer-service="delivery"] {
+:root[data-customer-service="delivery"],
+[data-booking-feedback-theme="DELIVERY"] {
   --customer-background-target: #fff5eb;
   --customer-card: var(--delivery-card);
   --customer-primary: var(--delivery-accent);
@@ -192,7 +209,8 @@
   --input: #916753;
 }
 
-:root.dark[data-customer-service="delivery"] {
+:root.dark[data-customer-service="delivery"],
+.dark [data-booking-feedback-theme="DELIVERY"] {
   --customer-background-target: #241d19;
   --customer-card: var(--delivery-card);
   --customer-primary: var(--delivery-accent);

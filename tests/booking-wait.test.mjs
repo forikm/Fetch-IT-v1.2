@@ -5,15 +5,16 @@ import { createRequire } from 'node:module';
 const ts = createRequire(import.meta.url)('typescript');
 const compile = file => ts.transpileModule(fs.readFileSync(new URL('../src/lib/' + file, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
 const expiry = {}; new Function('exports', compile('job-expiry.ts'))(expiry);
-const logic = {}; new Function('exports', 'require', compile('booking-wait.ts'))(logic, () => expiry);
-const { bookingWaitFeedback, mergeBookingUpdate, LONG_BOOKING_WAIT_MS } = logic;
+const payment = {}; new Function('exports', compile('payment-policy.ts'))(payment);
+const logic = {}; new Function('exports', 'require', compile('booking-wait.ts'))(logic, name => name === './job-expiry' ? expiry : payment);
+const { bookingWaitFeedback, bookingPaymentFeedback, cancelledBookingFeedback, mergeBookingUpdate, LONG_BOOKING_WAIT_MS } = logic;
 const now = Date.parse("2026-10-30T10:00:00Z");
 const booking = { id: "booking", type: "RIDE", status: "PENDING", createdAt: new Date(now - 30_000).toISOString() };
 
 test('automatic matching explains searching without implying rider acceptance', () => {
   const feedback = bookingWaitFeedback({ ...booking, dispatch: { phase: 'SEARCHING' } }, now);
-  assert.equal(feedback.title, 'Finding a nearby driver');
-  assert.match(feedback.message, /confirmed only after they accept/);
+  assert.equal(feedback.title, 'Finding a driver');
+  assert.match(feedback.message, /near your pickup/);
   assert.equal(bookingWaitFeedback({ ...booking, dispatch: { phase: 'OPEN' } }, now).kind, 'waiting');
 });
 
@@ -29,8 +30,28 @@ test("unaccepted requests distinguish a recent wait from a long wait without inv
 test("an offer awaits acceptance and never claims that the driver is heading to pickup", () => {
   const offered = bookingWaitFeedback({ ...booking, status: "MATCHED" }, now);
   assert.equal(offered.kind, "offered");
-  assert.match(offered.message, /not accepted yet/);
+  assert.equal(offered.title, "Driver matched");
+  assert.match(offered.message, /waiting for the driver to accept/);
   assert.doesNotMatch(offered.message, /on the way|heading to pickup/);
+});
+
+test("a saved release reports the cancellation until a replacement is matched", () => {
+  const released = { ...booking, riderReleasedAt: new Date(now).toISOString() };
+  for (const paymentMethod of ["CASH", "DEMO_GCASH"]) {
+    const pending = { ...released, paymentMethod };
+    assert.equal(bookingWaitFeedback(pending, now).title, "Driver cancelled");
+    assert.equal(bookingWaitFeedback({ ...pending, status: "MATCHED" }, now).title, "Driver matched");
+    assert.equal(bookingWaitFeedback({ ...pending, status: "ACCEPTED" }, now), null);
+  }
+});
+
+test("cash expiry and a recorded online test refund have distinct payment feedback", () => {
+  const expired = { ...booking, status: "CANCELLED", cancellationReason: "Request expired: acceptance ended." };
+  assert.equal(bookingPaymentFeedback({ ...booking, paymentMethod: "CASH" }).label, "Pay your driver at drop-off");
+  assert.equal(cancelledBookingFeedback({ ...expired, paymentMethod: "CASH" }).title, "Booking expired");
+  assert.equal(bookingPaymentFeedback({ ...expired, paymentMethod: "CASH" }).label, "No payment due");
+  assert.equal(cancelledBookingFeedback({ ...expired, paymentMethod: "DEMO_GCASH", paymentStatus: "PAID" }).title, "Booking expired");
+  assert.equal(cancelledBookingFeedback({ ...expired, paymentMethod: "DEMO_GCASH", paymentStatus: "REFUNDED" }).title, "Test refund recorded");
 });
 
 test("scheduled requests begin their wait when pickup becomes due", () => {

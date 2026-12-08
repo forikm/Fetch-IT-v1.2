@@ -3,13 +3,15 @@ import { createBookingNotifications } from "@/lib/booking-notifications";
 import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
 import { useCustomerData } from "@/hooks/use-customer-data";
-import { statusLabel, type BookingStatus } from "@/lib/constants";
+import type { BookingStatus } from "@/lib/constants";
+import { customerStatusLabel } from "@/lib/customer-booking-ui";
+import { cancelledBookingFeedback, type WaitingBooking } from "@/lib/booking-wait";
 import { customerResponse } from "@/lib/customer-request";
 import { saveSnapshot } from "@/lib/offline-data";
 import { useVisiblePoll } from "@/hooks/use-visible-poll";
 import { isActiveBooking } from "@/lib/booking-status-query";
 
-type Update = { id: string; refCode: string; status: BookingStatus; type: "RIDE" | "DELIVERY"; dropoffLabel?: string; updatedAt?: string };
+type Update = Pick<WaitingBooking, "riderReleasedAt" | "paymentStatus" | "paymentMethod" | "cancellationReason"> & { id: string; refCode: string; status: BookingStatus; type: "RIDE" | "DELIVERY"; dropoffLabel?: string; updatedAt?: string };
 export function useBookingUpdates<T extends Update>(userId: string, type: string, onUpdate: (bookings: T[]) => void) {
   const { toast } = useToast();
   const callback = useRef(onUpdate);
@@ -52,7 +54,12 @@ export function useBookingUpdates<T extends Update>(userId: string, type: string
         const updates = createBookingNotifications(bookings, baseline.current, new Date().toISOString(), startedAt.current);
         if (updates.length) {
           window.dispatchEvent(new Event("fetchit:notifications-updated"));
-          if (preferenceRef.current.inApp) toast({ title: updates.length > 1 ? "Booking updates" : "Booking update", description: updates.map((item) => item.refCode + " · " + statusLabel(item.status, item.type)).join("; ") });
+          if (preferenceRef.current.inApp) toast({ title: updates.length > 1 ? "Booking updates" : "Booking update", description: updates.map(item => {
+            const booking = bookings.find(value => value.id === item.bookingId);
+            const title = booking && cancelledBookingFeedback(booking)?.title;
+            const replacement = item.status === "PENDING" && booking?.riderReleasedAt;
+            return item.refCode + " · " + (title || (replacement ? (item.type === "RIDE" ? "Driver cancelled" : "Rider cancelled") : customerStatusLabel(item.status, item.type)));
+          }).join("; ") });
         }
         baseline.current = { ...baseline.current, ...Object.fromEntries(bookings.map((booking) => [booking.id, booking.status])) };
         cache.current = bookings;

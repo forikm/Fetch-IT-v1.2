@@ -1,5 +1,4 @@
-import { bookingWithPickupStage } from "@/lib/customer-booking-pickup";
-import { pickupEvents } from "@/lib/pickup-progress";
+import { bookingWithPickupStage, customerBookingEvents } from "@/lib/customer-booking-pickup";
 import { bookingView, riderSelect } from "@/lib/db-data";
 import { deliveryPhotoUrl } from "@/lib/epod-photo";
 // /api/bookings/[id]
@@ -31,7 +30,7 @@ async function get(_req: NextRequest, { params }: Params) {
       rider: { select: riderSelect },
       liveLocation: { select: { lat: true, lng: true, createdAt: true } },
       deliveryProofs: { orderBy: { createdAt: "desc" } },
-      events: pickupEvents,
+      events: customerBookingEvents,
     },
   }));
 

@@ -12,8 +12,9 @@ import { SupportCenter } from "./support-center";
 import { CustomerPaymentCard } from "./customer-payment-card";
 import { customerPaymentVisible } from "@/lib/payment-policy";
 
-export function BookingActions({ booking, readOnly = false, completionReminder = false, onDismissReminder }: {
+export function BookingActions({ booking, readOnly = false, completionReminder = false, onDismissReminder, hidePayment = false }: {
   readOnly?: boolean;
+  hidePayment?: boolean;
   completionReminder?: boolean;
   onDismissReminder?: () => void;
   booking: { id: string; refCode: string; type?: "RIDE" | "DELIVERY"; status: string; riderId: string | null; rider?: { name: string } | null; customerDropoffConfirmedAt?: string | null };
@@ -22,7 +23,7 @@ export function BookingActions({ booking, readOnly = false, completionReminder =
   const offlineAccess = useAppStore(state => state.offlineAccess);
   const unavailable = readOnly || !online || offlineAccess;
   const rateRider = "Rate " + (booking.rider?.name.trim() || (booking.type === "RIDE" ? "your driver" : "your rider"));
-  const showPayment = customerPaymentVisible(booking.type, booking.status, booking.customerDropoffConfirmedAt);
+  const showPayment = !hidePayment && customerPaymentVisible(booking.type, booking.status, booking.customerDropoffConfirmedAt);
   const [paymentStatus, setPaymentStatus] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"review" | "help" | null>(null);
   const [rated, setRated] = useState(false);

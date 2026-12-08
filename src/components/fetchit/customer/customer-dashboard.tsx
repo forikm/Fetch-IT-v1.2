@@ -10,7 +10,8 @@ import { BookingHistoryRow } from "../shared/booking-history-row";
 import { BookingWaitStatus } from "./booking-wait-status";
 import { DeliveryReceipt } from "./delivery-receipt";
 import { BookingRatingGate } from "./booking-rating-gate";
-import { isAwaitingAcceptance, mergeBookingUpdate } from "@/lib/booking-wait";
+import { bookingPaymentFeedback, isAwaitingAcceptance, mergeBookingUpdate } from "@/lib/booking-wait";
+import type { PaymentStatus } from "@/lib/payment-policy";
 import type { PickupStage } from "@/lib/pickup-progress";
 import { isActiveBooking } from "@/lib/booking-status-query";
 import { BookingSummary } from "../shared/booking-summary";
@@ -137,6 +138,9 @@ export interface Booking {
   rewardDiscount?: number;
   rewardStamps?: number | null;
   paymentMethod?: string;
+  paymentStatus?: PaymentStatus;
+  cancellationReason?: string | null;
+  riderReleasedAt?: string | null;
   currency: string;
   status: BookingStatus;
   etaMinutes: number | null;
@@ -381,7 +385,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
     setTrackingBooking((previous) => {
       const latest = updated.find((booking) => booking.id === previous?.id);
       // The dialog owns fresh GPS/proof data; list status patches must preserve it.
-      return previous && latest ? mergeBookingUpdate(previous, { status: latest.status, etaMinutes: latest.etaMinutes, riderId: latest.riderId, rider: latest.rider, customerPickupConfirmedAt: latest.customerPickupConfirmedAt, customerDropoffConfirmedAt: latest.customerDropoffConfirmedAt, pickupStage: latest.pickupStage, updatedAt: latest.updatedAt }) : previous;
+      return previous && latest ? mergeBookingUpdate(previous, { status: latest.status, etaMinutes: latest.etaMinutes, riderId: latest.riderId, rider: latest.rider, customerPickupConfirmedAt: latest.customerPickupConfirmedAt, customerDropoffConfirmedAt: latest.customerDropoffConfirmedAt, pickupStage: latest.pickupStage, riderReleasedAt: latest.riderReleasedAt, cancellationReason: latest.cancellationReason, paymentStatus: latest.paymentStatus, paymentMethod: latest.paymentMethod, updatedAt: latest.updatedAt }) : previous;
     });
   });
   const showSavedNotice = savedAt !== null && (!refreshing || !online || offlineAccess);
@@ -465,7 +469,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
 
       {/* Tracking modal */}
       <Dialog open={!!trackingBooking} onOpenChange={(o) => !o && setTrackingBooking(null)}>
-        <DialogContent className={cn(
+        <DialogContent data-booking-feedback-theme={trackingBooking?.type} className={cn(
           "mobile-fullscreen-dialog top-0 left-0 h-dvh w-screen max-w-none max-h-dvh translate-x-0 translate-y-0 rounded-none sm:top-1/2 sm:left-1/2 sm:h-auto sm:w-full sm:max-w-2xl sm:max-h-[92vh] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg",
           trackingBooking?.type === "RIDE" ? "flex flex-col gap-0 overflow-hidden p-0" : "overflow-y-auto p-4 sm:p-6",
         )}>
@@ -488,13 +492,14 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
                 updatesPaused={offline || offlineAccess || !!savedAt}
                 onClose={() => setTrackingBooking(null)}
                 onUpdated={handleTrackingUpdate}
+                onCancelled={load}
               />
             </>
           ))}
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!summaryBooking} onOpenChange={(open) => !open && setSummaryBooking(null)}><DialogContent className="sm:max-w-lg"><DialogHeader><DialogTitle>Booking details</DialogTitle><DialogDescription>{summaryBooking?.refCode}</DialogDescription></DialogHeader>{summaryBooking && <BookingSummary booking={summaryBooking} updatesPaused={!online || offline || offlineAccess || !!savedAt} onUpdated={update => applyBookingUpdate(summaryBooking.id, update)} onCancelled={() => { setSummaryBooking(null); void load(); }} onRepeat={() => {
+      <Dialog open={!!summaryBooking} onOpenChange={(open) => !open && setSummaryBooking(null)}><DialogContent data-booking-feedback-theme={summaryBooking?.type} className="gap-0 rounded-2xl p-4 sm:max-w-lg sm:p-6"><DialogHeader className="mb-4 border-b pb-3 pr-12 text-left"><DialogTitle>{summaryBooking?.type === "RIDE" ? "Ride details" : "Delivery details"}</DialogTitle><DialogDescription>{summaryBooking?.refCode}</DialogDescription></DialogHeader>{summaryBooking && <BookingSummary booking={summaryBooking} updatesPaused={!online || offline || offlineAccess || !!savedAt} onUpdated={update => applyBookingUpdate(summaryBooking.id, update)} onCancelled={() => { void load(); }} onRepeat={() => {
         setRepeatBooking(summaryBooking); setShowNew(true);
         setSummaryBooking(null);
       }} onDetails={() => { setTrackingBooking(summaryBooking); setSummaryBooking(null); }} />}</DialogContent></Dialog>
@@ -1483,8 +1488,10 @@ function TrackingView({
   booking,
   onClose,
   onUpdated,
+  onCancelled,
 }: {
   updatesPaused?: boolean;
+  onCancelled?: () => void;
   booking: Booking;
   onClose: () => void;
   onUpdated: (u: Partial<Booking>) => void;
@@ -1619,8 +1626,8 @@ function TrackingView({
 
   return (
     <div className="space-y-4">
-      <BookingWaitStatus key={booking.id} booking={{ ...booking, status }} updatesPaused={updatesPaused} onUpdated={onUpdated} />
-      {!isDelivered && !isAwaitingAcceptance(status) && <BookingTimeline compact showStages={false} status={status} type="DELIVERY" />}
+      <BookingWaitStatus key={booking.id} booking={{ ...booking, status }} updatesPaused={updatesPaused} readOnly={updatesPaused} onUpdated={onUpdated} onCancelled={onCancelled} showPayment showAccepted />
+      {!isDelivered && !isAwaitingAcceptance(status) && status !== "ACCEPTED" && status !== "CANCELLED" && <BookingTimeline compact showStages={false} status={status} type="DELIVERY" />}
       {/* Proof of delivery */}
       {isDelivered && (
         <Card data-service-kind="delivery" className="service-surface">
@@ -1670,7 +1677,7 @@ function TrackingView({
         {routeOpen && <div className="space-y-4 pb-4"><BookingTimeline status={status} type="DELIVERY" hideStatus />
           {routeMap}{routeDetails}
         </div>}
-      </details> : <>{routeMap}<BookingActions booking={{ ...booking, status }} readOnly={updatesPaused} />
+      </details> : <>{routeMap}<BookingActions booking={{ ...booking, status }} readOnly={updatesPaused} hidePayment={!!bookingPaymentFeedback(booking) && (isAwaitingAcceptance(status) || status === "ACCEPTED" || status === "CANCELLED")} />
         <details className="rounded-2xl border bg-card px-4"><summary className="min-h-12 cursor-pointer py-3 font-semibold">Delivery details</summary><div className="space-y-4 pb-4">{routeDetails}{status !== "CANCELLED" && <BookingTimeline status={status} type="DELIVERY" hideStatus />}</div></details>
       </>}
       <div className="flex justify-end gap-2">

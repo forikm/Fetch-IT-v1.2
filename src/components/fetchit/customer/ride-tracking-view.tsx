@@ -5,7 +5,7 @@ import { isAwaitingAcceptance } from "@/lib/booking-wait";
 import { CustomerPickupProgress } from "./pickup-progress";
 import { CustomerRideConfirmations } from "./ride-confirmations";
 import { RiderProfile } from "../shared/rider-profile";
-import { Navigation, Phone } from "lucide-react";
+import { MapPin, Navigation, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { LiveTrackingMap } from "../shared/live-tracking-map";
@@ -19,7 +19,7 @@ import { BookingActions } from "../shared/booking-actions";
 import { RidePickupOtp } from "./ride-pickup-otp";
 import { CancelBooking } from "../shared/cancel-booking";
 import { useRideLocation } from "@/hooks/use-ride-location";
-import { customerPaymentVisible } from "@/lib/payment-policy";
+import { customerPaymentVisible, isDemoPayment } from "@/lib/payment-policy";
 import { useBookingRouteChange } from "@/hooks/use-booking-route-change";
 import { RouteChangeRequest } from "./route-change-request";
 
@@ -45,9 +45,11 @@ export function RideTrackingView({ ride, onClose, onUpdated, onCancelled, readOn
       <DialogDescription className="sr-only">Your driver, trip map and safety options.</DialogDescription>
     </DialogHeader>
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3 sm:px-6">
-      <BookingWaitStatus key={`wait:${ride.id}`} booking={ride} updatesPaused={readOnly || updatesPaused} onUpdated={onUpdated} />
-      {status === "ACCEPTED" ? <CustomerPickupProgress key={`pickup:${ride.id}:${ride.riderId}`} bookingId={ride.id} pickupStage={ride.pickupStage} compact /> : !awaitingAcceptance && !showConfirmation && <BookingTimeline status={status} type="RIDE" confirmations={ride} showStages={false} />}
-      {ride.rider && <section aria-label="Your driver" className="min-w-0 space-y-3 rounded-2xl border bg-card p-3.5">
+      <div className="flex min-w-0 items-start gap-2.5"><MapPin aria-hidden="true" className="service-ink mt-0.5 size-5 shrink-0" /><div className="min-w-0"><h2 className="font-semibold [overflow-wrap:anywhere]">{ride.dropoffLabel}</h2><p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">From {ride.pickupLabel}</p></div></div>
+      {status === "ACCEPTED" && <CustomerPickupProgress key={`pickup:${ride.id}:${ride.riderId}`} bookingId={ride.id} pickupStage={ride.pickupStage} compact />}
+      <BookingWaitStatus key={`wait:${ride.id}`} booking={ride} updatesPaused={paused} readOnly={readOnly} onUpdated={onUpdated} onCancelled={onCancelled} showPayment />
+      {!awaitingAcceptance && !showConfirmation && status !== "ACCEPTED" && status !== "CANCELLED" && <BookingTimeline status={status} type="RIDE" confirmations={ride} showStages={false} />}
+      {active && ride.rider && <section aria-label="Your driver" className="min-w-0 space-y-3 rounded-2xl border bg-card p-3.5">
         <div className="flex min-w-0 items-start gap-3">
           <span aria-hidden="true" className="service-ink mt-0.5 grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 font-semibold">{ride.rider.name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("")}</span>
           <div className="min-w-0 flex-1">
@@ -82,16 +84,18 @@ export function RideTrackingView({ ride, onClose, onUpdated, onCancelled, readOn
         </details>
       </section>
       <details className="rounded-2xl border bg-card px-4"><summary className="min-h-12 cursor-pointer py-3 text-base font-semibold">Trip details &amp; options</summary>
-        <div className="space-y-4 pb-4"><div className="space-y-3"><div><p className="text-sm text-muted-foreground">Pickup</p><p className="break-words font-medium">{ride.pickupLabel}</p></div><div><p className="text-sm text-muted-foreground">Drop-off</p><p className="break-words font-medium">{ride.dropoffLabel}</p></div><p className="flex justify-between gap-3"><span>Fare · {ride.passengers} {ride.passengers === 1 ? "passenger" : "passengers"}</span><strong>{formatPeso(ride.totalFare)}</strong></p>{ride.etaMinutes != null && <p className="text-sm text-muted-foreground">{routeTimeLabel("RIDE")}: about {ride.etaMinutes} min</p>}</div>
+        <div className="space-y-4 pb-4"><div className="space-y-3"><p className="flex justify-between gap-3"><span>Fare · {ride.passengers} {ride.passengers === 1 ? "passenger" : "passengers"}</span><strong>{formatPeso(ride.totalFare)}</strong></p>{ride.etaMinutes != null && <p className="text-sm text-muted-foreground">{routeTimeLabel("RIDE")}: about {ride.etaMinutes} min</p>}</div>
         {status !== "CANCELLED" && <BookingTimeline status={status} type="RIDE" confirmations={ride} pickupStage={ride.pickupStage} hideStatus />}
         {ride.rider?.totalDeliveries != null && <dl className="flex justify-between text-sm"><dt>Driver’s completed bookings</dt><dd>{ride.rider.totalDeliveries}</dd></dl>}
         {!showPayment && <BookingActions booking={ride} readOnly={readOnly} />}
-        {["PENDING","MATCHED","ACCEPTED"].includes(status) && <CancelBooking bookingId={ride.id} readOnly={readOnly} onCancelled={() => { onUpdated({status:"CANCELLED"}); onCancelled?.(); }} />}
+        {status === "ACCEPTED" && <CancelBooking bookingId={ride.id} readOnly={readOnly}
+          refundAmount={ride.paymentStatus === "PAID" && ride.paymentMethod && isDemoPayment(ride.paymentMethod) ? ride.totalFare : undefined}
+          onCancelled={update => { onUpdated(update); onCancelled?.(); }} />}
         <Button variant="outline" className="w-full" onClick={onClose}>Back to bookings</Button></div>
       </details>
     </div>
     <footer className="flex shrink-0 items-center justify-end gap-2 border-t bg-background px-4 py-2 sm:px-6">
-      {ride.rider?.phone && <Button asChild variant="ghost" className="min-h-12"><a href={`tel:${ride.rider.phone}`} aria-label={`Call ${ride.rider.name}`}><Phone />Call driver</a></Button>}
+      {active && ride.rider?.phone && <Button asChild variant="ghost" className="min-h-12"><a href={`tel:${ride.rider.phone}`} aria-label={`Call ${ride.rider.name}`}><Phone />Call driver</a></Button>}
       <RideSosButton key={ride.id} bookingId={ride.id} canAlert={active} disabled={readOnly} />
     </footer>
   </div>;

@@ -89,7 +89,8 @@ test("legacy accepted rides can report arrival using their creation timestamp",a
 
 test("pickup estimates use fresh assignment-scoped GPS and never reuse full trip duration",()=>{
  const constants=load(path.join(root,"src/lib/constants.ts"));
- const fare=load(path.join(root,"src/lib/fare.ts"),{"@/lib/constants":constants,"./platform-policy":{configuredSurge:()=>1}});
+ const farePolicy=load(path.join(root,"src/lib/fare-policy.ts"),{"./payment-policy":load(path.join(root,"src/lib/payment-policy.ts"))});
+ const fare=load(path.join(root,"src/lib/fare.ts"),{"@/lib/constants":constants,"./platform-policy":{configuredSurge:()=>1},"./eta-policy":load(path.join(root,"src/lib/eta-policy.ts")),"./fare-policy":farePolicy});
  const {pickupEstimate}=load(path.join(root,"src/lib/pickup-eta.ts"),{"./constants":constants,"./fare":fare});
  const now=Date.parse("2026-10-30T02:00:00Z");
  const booking={lat:16.0206,lng:120.2321,vehicleClass:"SEDAN",riderId:"driver",matchedAt:new Date(now-60000),createdAt:new Date(now-120000),etaMinutes:999};
@@ -119,6 +120,11 @@ test("customer cards show arrival only for the current accepted ride assignment"
  const { customerStatusLabel } = load(path.join(root, "src/lib/customer-booking-ui.ts"));
  const arrival = { riderId: "rider-1", reason: "PICKUP_PROGRESS:ARRIVED", createdAt: new Date("2026-12-08T00:02:00Z") };
  const booking = { type: "RIDE", status: "ACCEPTED", riderId: "rider-1", createdAt: new Date("2026-12-08T00:00:00Z"), events: [arrival] };
+ const releasedAt = new Date("2026-12-08T00:06:00Z");
+ const released = bookingWithPickupStage({ ...booking, status: "PENDING", events: [{ riderId: null, reason: "private", action: "REASSIGNED", createdAt: releasedAt }] });
+ assert.equal(released.riderReleasedAt, releasedAt.toISOString());
+ assert.equal(released.events, undefined);
+ assert.equal(bookingWithPickupStage({ ...booking, status: "MATCHED" }).riderReleasedAt, null);
  const initial = bookingWithPickupStage({ ...booking, events: [] });
  const arrived = bookingWithPickupStage(booking);
  assert.equal(customerStatusLabel(initial.status, initial.type, {}, initial.pickupStage), "Accepted");

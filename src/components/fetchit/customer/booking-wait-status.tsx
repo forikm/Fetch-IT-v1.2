@@ -1,75 +1,84 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, CalendarClock, Car, CircleCheck, Search, Undo2, Wallet } from "lucide-react";
+import { BookingFeedbackCard } from "./booking-feedback-card";
+import styles from "./booking-feedback.module.css";
+import { formatPeso } from "@/lib/customer-booking-ui";
 import { CancelBooking } from "../shared/cancel-booking";
 import { Button } from "@/components/ui/button";
 import { useOnlineStatus } from "@/hooks/use-online-status";
 import { useAppStore } from "@/lib/store";
-import { customerResponse } from "@/lib/customer-request";
-import { bookingWaitFeedback, type WaitingBooking } from "@/lib/booking-wait";
+import { formatPickupSchedule } from "@/lib/pickup-schedule";
+import { bookingPaymentFeedback, bookingWaitFeedback, cancelledBookingFeedback, isAwaitingAcceptance, type WaitingBooking } from "@/lib/booking-wait";
 import type { Booking } from "./customer-dashboard";
 
-export function BookingWaitStatus({ booking, updatesPaused = false, onUpdated, onCancelled, readOnly = false }: {
+export function BookingWaitStatus({ booking, updatesPaused = false, onUpdated, onCancelled, readOnly = false, showPayment = false, showAccepted = false }: {
   booking: WaitingBooking;
   updatesPaused?: boolean;
   readOnly?: boolean;
+  showPayment?: boolean;
+  showAccepted?: boolean;
   onCancelled?: () => void;
   onUpdated: (update: Partial<Booking>) => void;
 }) {
   const online = useOnlineStatus();
   const offlineAccess = useAppStore(state => state.offlineAccess);
   const [now, setNow] = useState(Date.now);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [checked, setChecked] = useState(false);
-  const pending = useRef(false);
-  const request = useRef<AbortController | null>(null);
+  const [acknowledgedRelease, setAcknowledgedRelease] = useState<string | null>(null);
   const feedback = bookingWaitFeedback(booking, now);
+  const waiting = isAwaitingAcceptance(booking.status);
+  const ended = cancelledBookingFeedback(booking);
+  const payment = bookingPaymentFeedback(booking);
+  const refundAvailable = payment?.kind === "online" && booking.paymentStatus === "PAID" && booking.totalFare !== undefined;
+  const accepted = showAccepted && booking.status === "ACCEPTED";
+  const person = booking.type === "RIDE" ? "driver" : "rider";
   useEffect(() => {
-    if (!feedback) return;
+    if (!waiting) return;
     const tick = () => setNow(Date.now());
     const timer = setInterval(tick, 30_000);
     window.addEventListener("focus", tick);
     return () => { clearInterval(timer); window.removeEventListener("focus", tick); };
-  }, [booking.id, booking.status]);
-  useEffect(() => () => { const active = request.current; request.current = null; active?.abort(); }, [booking.id]);
-  if (!feedback) return null;
-  const disconnected = !online || offlineAccess;
-  const paused = disconnected || updatesPaused;
-  async function check() {
-    if (pending.current || disconnected) return;
-    pending.current = true;
-    const controller = new AbortController();
-    request.current = controller;
-    const deadline = setTimeout(() => controller.abort(), 10_000);
-    setBusy(true); setError(""); setChecked(false);
-    try {
-      const response = await fetch("/api/bookings/status?onlyTracked=1&ids=" + encodeURIComponent(booking.id), { cache: "no-store", signal: controller.signal });
-      const data = await customerResponse<{ bookings: Booking[] }>(response, "Couldn’t check status. Try again before rebooking.");
-      if (!Array.isArray(data.bookings)) throw new Error("Couldn’t check status. Try again before rebooking.");
-      const latest = data.bookings.find(item => item.id === booking.id);
-      if (!latest) throw new Error("Booking unavailable. Refresh your bookings before rebooking.");
-      if (controller.signal.aborted) return;
-      onUpdated(latest); setChecked(true);
-    } catch (error) {
-      if (request.current === controller) setError(controller.signal.aborted ? "Status check timed out. Try again before rebooking." : error instanceof Error ? error.message : "Couldn’t check the latest status. Please retry.");
-    } finally {
-      clearTimeout(deadline);
-      if (request.current === controller) { pending.current = false; setBusy(false); request.current = null; }
-    }
-  }
-  return <section aria-label="Booking acceptance" className="space-y-3 rounded-xl border border-amber-300/60 bg-amber-50/50 p-3 text-sm dark:bg-amber-950/20">
-    <div role="status" aria-live="polite" aria-atomic="true" className="space-y-1">
-      <p className="font-semibold">{paused ? "Booking updates paused" : feedback.title}</p>
-      <p className="leading-relaxed text-muted-foreground">{paused ? "Last known status · " + feedback.title : feedback.message}</p>
-    </div>
-    {!paused && feedback.wait && <p className="text-xs font-medium text-muted-foreground">{feedback.wait}</p>}
-    {disconnected && <p className="text-sm text-muted-foreground">Reconnect to check this booking.</p>}
-    {feedback.kind !== "scheduled" && <p className="text-sm text-muted-foreground">Cancel this booking before making another request.</p>}
-    <div className="grid gap-2 sm:flex sm:flex-wrap [&>button]:min-h-12"><Button type="button" variant="outline" className="min-h-12 w-full sm:w-auto" disabled={disconnected || busy} onClick={() => void check()}>{busy ? "Checking booking…" : error ? "Retry status check" : "Check for an update"}</Button>
-      {onCancelled && <CancelBooking bookingId={booking.id} readOnly={readOnly || offlineAccess} onCancelled={onCancelled} />}
-    </div>
-    {checked && !error && <p role="status" className="text-xs text-muted-foreground">Latest booking status checked.</p>}
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-  </section>;
+  }, [booking.id, waiting]);
+  const paused = !online || offlineAccess || updatesPaused;
+  const replacement = feedback?.kind === "replacement";
+  const showReplacementChoice = replacement && acknowledgedRelease !== booking.riderReleasedAt && !paused;
+  const title = replacement && !showReplacementChoice ? `Finding another ${person}` : feedback?.title;
+  const totalFare = booking.totalFare;
+  const showPaymentCard = showPayment && payment && totalFare !== undefined &&
+    (waiting || booking.status === "ACCEPTED" || !!ended);
+  const feedbackLabel = feedback?.kind === "offered" ? "Awaiting acceptance"
+    : feedback?.kind === "scheduled" ? "Scheduled"
+    : replacement ? "Finding a replacement" : "Booking requested";
+  const actions = feedback && (onCancelled || showReplacementChoice) && <div className={`${styles.actions} grid gap-2 ${showPayment ? "[&>button]:w-full" : "sm:flex sm:flex-wrap"}`}>
+    {showReplacementChoice && <Button type="button" className="min-h-12" onClick={() => setAcknowledgedRelease(booking.riderReleasedAt ?? null)}>Keep looking</Button>}
+    {onCancelled && <CancelBooking bookingId={booking.id} readOnly={readOnly || offlineAccess} refundAmount={refundAvailable ? totalFare : undefined} onCancelled={update => { onUpdated(update); onCancelled(); }} />}
+  </div>;
+
+  if (!feedback && !accepted && !(ended && showPayment) && !showPaymentCard) return null;
+
+  return <>
+    {feedback && <BookingFeedbackCard
+      title={title ?? feedback.title}
+      label={paused ? "Updates paused" : feedbackLabel}
+      message={paused ? "Booking updates paused. Reconnect for the latest status." : replacement && !showReplacementChoice
+        ? refundAvailable ? "Your payment stays with this booking." : "We’ll update you when there’s a match."
+        : showReplacementChoice && refundAvailable ? `${feedback.message} Your payment stays with this booking.` : feedback.message}
+      icon={feedback.kind === "offered" ? Car : feedback.kind === "scheduled" ? CalendarClock : showReplacementChoice ? AlertTriangle : Search}
+      tone={showReplacementChoice ? "warning" : undefined}
+      searching={!paused && feedback.kind !== "scheduled" && feedback.kind !== "offered" && !showReplacementChoice}
+    >
+      {feedback.kind === "scheduled" && booking.scheduledAt && <p className="text-xs text-muted-foreground">{formatPickupSchedule(booking.scheduledAt)} (PH time)</p>}
+      {!paused && "deadline" in feedback && <p className="text-xs text-muted-foreground">{feedback.deadline}</p>}
+      {!showPayment && actions}
+    </BookingFeedbackCard>}
+    {accepted && <BookingFeedbackCard title={booking.type === "RIDE" ? "Driver accepted" : "Rider accepted"} label="Booking accepted" message={`Your ${person} accepted your booking.`} icon={CircleCheck} />}
+    {ended && showPayment && <BookingFeedbackCard title={ended.title} label={ended.refunded ? ended.expired ? "Booking expired" : "Booking cancelled" : undefined} message={ended.message} icon={ended.refunded ? Undo2 : AlertTriangle} tone={ended.refunded ? undefined : "warning"} />}
+    {showPaymentCard && <section aria-label="Booking payment" className={`${styles.card} space-y-2.5`}>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 text-sm font-semibold"><Wallet className="size-4" aria-hidden="true" /> Payment</h3><strong className="text-xl font-semibold tabular-nums">{formatPeso(totalFare)}</strong></div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 text-sm"><span className={payment.kind === "online" ? `${styles.paid} font-medium` : "font-medium"}>{payment.label}</span><span className="text-muted-foreground">{payment.method}</span></div>
+      {ended?.refunded && <p className="text-xs text-muted-foreground">Full fare and booking fee. No real money was charged.</p>}
+    </section>}
+    {showPayment && actions}
+  </>;
 }
