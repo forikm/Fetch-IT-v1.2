@@ -54,7 +54,7 @@ export function useBookingUpdates<T extends Update>(userId: string, type: string
         const updates = createBookingNotifications(bookings, baseline.current, new Date().toISOString(), startedAt.current);
         if (updates.length) {
           window.dispatchEvent(new Event("fetchit:notifications-updated"));
-          if (preferenceRef.current.inApp) toast({ title: updates.length > 1 ? "Booking updates" : "Booking update", description: updates.map(item => {
+          if (preferenceRef.current.inApp) toast({ priority: "background", title: updates.length > 1 ? "Booking updates" : "Booking update", description: updates.map(item => {
             const booking = bookings.find(value => value.id === item.bookingId);
             const title = booking && cancelledBookingFeedback(booking)?.title;
             const replacement = item.status === "PENDING" && booking?.riderReleasedAt;

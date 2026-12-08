@@ -12,6 +12,7 @@ import { timeBooking } from "./booking-telemetry";
 import { requireCompletedBookingRatings } from "./booking-rating";
 import { priceBookingReward } from "./booking-rewards";
 import { cashDueForBooking } from "./payment-policy";
+import { lockCustomerBookingPolicy, requireCustomerBookingsOpen } from "./customer-cancellation";
 
 export const bookingAttemptInclude = { dispatch: { select: dispatchSelect }, customer: { select: { id: true, name: true, phone: true } }, rider: { select: riderSelect } } as const;
 
@@ -60,6 +61,8 @@ export async function createBookingWithRetry(
   for (let attempt = 0; ; attempt++) {
     try {
       const booking = await timeBooking("db.transaction", () => db.$transaction(async tx => {
+        await lockCustomerBookingPolicy(tx, data.customerId);
+        await requireCustomerBookingsOpen(tx, data.customerId);
         await requireCompletedBookingRatings(tx, data.customerId);
         const quote = reward && await priceBookingReward(tx, { ...data, type }, reward.voucherId, reward.due);
         const ticketId = await timeBooking("db.ticket_counter", () => generateTicketId(tx, type));

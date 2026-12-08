@@ -16,6 +16,7 @@ type ToasterToast = ToastProps & {
   title?: React.ReactNode
   description?: React.ReactNode
   action?: ToastActionElement
+  priority?: "high" | "background"
 }
 
 const actionTypes = {
@@ -77,6 +78,8 @@ const addToRemoveQueue = (toastId: string) => {
 export const reducer = (state: State, action: Action): State => {
   switch (action.type) {
     case "ADD_TOAST":
+      // Keep an active warning visible while routine status updates arrive.
+      if (action.toast.priority === "background" && state.toasts.some(toast => toast.open && toast.priority === "high")) return state
       return {
         ...state,
         toasts: [action.toast, ...state.toasts].slice(0, TOAST_LIMIT),

@@ -46,6 +46,7 @@ function handlers() {
   const dependencies = {
     "@/lib/road-quote": { newRoadQuote: quote, confirmedRoadQuote: quote },
     "@/lib/road-routing": { RoutingError: class extends Error {} },
+    "@/lib/customer-booking-pickup": {},
     "@/lib/matching-policy": { dispatchSelect: {} },
     "@/lib/push-delivery": { schedulePushDelivery() {} },
     "next/server": { NextResponse: Response },
@@ -102,6 +103,8 @@ test("an older out-of-area online draft cannot become a booking; cancellation st
     "node:crypto": crypto, "./service-area": area, "./customer-access": {}, "./payments": { PaymentError },
     "./ticket": {}, "./fare": {}, "./payment-policy": { isDemoPayment: () => true },
     "./booking-rating": { requireCompletedBookingRatings: async () => {} },
+    "./xendit-test": {},
+    "./customer-cancellation": { lockCustomerBookingPolicy: async () => {}, requireCustomerBookingsOpen: async () => {} },
     "./receipt-email": { scheduleReceiptDelivery: () => { throw Error("Must not send mail"); } },
   });
   const db = { $transaction: async fn => fn(transaction) }, actor = { uid: "fixture", role: "CUSTOMER" };
@@ -118,6 +121,8 @@ test("a pending rating blocks checkout success before any payment or booking wri
     "./automatching": {}, "./rider-push-tasks": {}, "./push-delivery": {}, "node:crypto": crypto,
     "./service-area": area, "./customer-access": {}, "./payments": { PaymentError: Error }, "./ticket": {}, "./fare": {},
     "./payment-policy": { isDemoPayment: () => true }, "./receipt-email": {},
+    "./xendit-test": {},
+    "./customer-cancellation": { lockCustomerBookingPolicy: async () => {}, requireCustomerBookingsOpen: async () => {} },
     "./booking-rating": { requireCompletedBookingRatings: async (_tx, uid) => { assert.equal(uid, "fixture"); throw blocked; } },
   });
   const tx = {
@@ -132,4 +137,33 @@ test("a pending rating blocks checkout success before any payment or booking wri
   };
   await assert.rejects(resolveOnlineCheckout({ $transaction: async fn => fn(tx) }, "checkout", { uid: "fixture", role: "CUSTOMER" }, "SUCCEEDED"), { code: "RATING_REQUIRED" });
   assert.equal(writes, 0);
+});
+
+test("a paused customer cannot settle an already open online checkout and can still cancel it", async () => {
+  let writes = 0;
+  const tx = {
+    $queryRaw: async () => [],
+    demoCheckout: {
+      findUnique: async () => ({ draftId: "draft" }),
+      findUniqueOrThrow: async () => ({ status: "PENDING" }),
+      update: async ({ data }) => { assert.equal(data.status, "CANCELLED"); writes++; },
+    },
+    checkoutDraft: { findUniqueOrThrow: async () => ({ customerId: "fixture", expiresAt: new Date(Date.now() + 100000), bookingData: { type: "RIDE", paymentMethod: "DEMO_GCASH" } }) },
+  };
+  const { resolveOnlineCheckout } = load("../src/lib/online-checkout.ts", {
+    "./automatching": {}, "./rider-push-tasks": {}, "./push-delivery": {}, "node:crypto": crypto,
+    "./service-area": area, "./customer-access": {}, "./payments": { PaymentError: Error }, "./ticket": {}, "./fare": {},
+    "./payment-policy": { isDemoPayment: () => true }, "./receipt-email": {}, "./booking-rating": {},
+    "./xendit-test": {},
+    "./customer-cancellation": {
+      lockCustomerBookingPolicy: async transaction => assert.equal(transaction, tx),
+      requireCustomerBookingsOpen: async () => { throw Object.assign(new Error("New bookings are paused."), { status: 423 }); },
+    },
+  });
+  const db = { $transaction: run => run(tx) };
+  const actor = { uid: "fixture", role: "CUSTOMER" };
+  await assert.rejects(resolveOnlineCheckout(db, "checkout", actor, "SUCCEEDED"), { status: 423 });
+  assert.equal(writes, 0);
+  assert.equal(await resolveOnlineCheckout(db, "checkout", actor, "CANCELLED"), null);
+  assert.equal(writes, 1);
 });

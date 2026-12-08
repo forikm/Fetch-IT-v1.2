@@ -28,6 +28,7 @@ function routeFixture(session = { uid: 'customer', role: 'CUSTOMER', name: 'Cust
   let releaseSettings;
   const config = new Promise(resolve => { releaseSettings = () => resolve({ settings }); });
   const route = load('src/app/api/bookings/route.ts', {
+    '@/lib/customer-booking-pickup': {},
     'next/server': { NextResponse: Response }, '@/lib/matching-policy': {}, '@/lib/db-data': { bookingView: b => b },
     '@/lib/customer-access': { CustomerError, customerErrorResponse: e => Response.json({ error: e.message }, { status: e.status }) },
     '@/lib/request-guard': { withRequestLog: (_, handler) => handler, limitRequests: async () => {}, safeErrorCode: () => 'TEST', RateLimitError: class extends Error {} },
@@ -74,6 +75,7 @@ test('an attempt status lookup scopes read-only recovery to the signed-in custom
   let booking = { id: 'attempt', ticketId: 'rider-only' };
   let draft = null;
   const route = load('src/app/api/bookings/status/route.ts', {
+    '@/lib/customer-booking-pickup': {},
     'next/server': { NextResponse: Response }, '@/lib/matching-policy': {}, '@/lib/db-data': { bookingView: value => value },
     '@/lib/customer-access': { requireCustomer: () => ({ uid: 'customer' }), customerErrorResponse: error => { throw error; } },
     '@/lib/db': { db: {
@@ -100,7 +102,7 @@ test('an attempt status lookup scopes read-only recovery to the signed-in custom
   for (const where of reads) assert.deepEqual({ ...where }, { id: 'attempt', customerId: 'customer' });
 });
 
-function createFixture({ loseResponse = false, failOutbox = false, pendingRating = false } = {}) {
+function createFixture({ loseResponse = false, failOutbox = false, pendingRating = false, pauseActive = false } = {}) {
   let committed = null, staged = null;
   const calls = [];
   const tx = {
@@ -133,6 +135,15 @@ function createFixture({ loseResponse = false, failOutbox = false, pendingRating
     './fare': { generateRefCode: () => 'FIT-TEST' }, './db-data': { riderSelect: {} },
     './customer-access': { CustomerError }, './pickup-schedule': { parsePickupSchedule: value => value ? new Date(value) : null },
     './booking-rating': load('src/lib/booking-rating.ts', { './customer-access': { CustomerError } }),
+    './booking-rewards': {}, './payment-policy': {},
+    './customer-cancellation': {
+      lockCustomerBookingPolicy: async transaction => assert.equal(transaction, tx),
+      requireCustomerBookingsOpen: async (transaction, id) => {
+        assert.equal(transaction, tx);
+        assert.equal(id, 'customer');
+        if (pauseActive) throw new CustomerError('New bookings are paused.', 423, 'CUSTOMER_BOOKINGS_PAUSED');
+      },
+    },
   });
   async function create(enabled, scheduledAt = null, type = 'DELIVERY') {
     const body = { ...payload, type, scheduledAt };
@@ -149,6 +160,15 @@ test('a completed unrated booking blocks a new cash booking before any writes', 
   await assert.rejects(f.create(true), error => error.code === 'RATING_REQUIRED' && error.status === 409);
   assert.deepEqual(f.calls, ['rollback']);
   assert.equal(f.committed(), null);
+});
+
+test('the customer pause blocks new cash rides and deliveries before any booking writes', async () => {
+  for (const type of ['RIDE', 'DELIVERY']) {
+    const f = createFixture({ pauseActive: true });
+    await assert.rejects(f.create(true, null, type), { status: 423, code: 'CUSTOMER_BOOKINGS_PAUSED' });
+    assert.deepEqual(f.calls, ['rollback']);
+    assert.equal(f.committed(), null);
+  }
 });
 
 test('ride and delivery dispatch is durable with the booking and respects matching availability', async () => {
