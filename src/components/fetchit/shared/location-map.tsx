@@ -8,93 +8,28 @@ import { FetchItLoader } from "@/components/fetchit/shared/loading";
 // and reports it back as a real address + coordinates.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { loadGoogleMaps } from "@/lib/google-maps-loader";
+import type { Map } from "leaflet";
+import { addEndpointMarker, attachTrackpadZoom, createCustomerMap, loadLeaflet } from "@/lib/customer-map";
+import { DEFAULT_MAP_CENTER, pinnedLocation, reverseGeocode, type Coordinates } from "@/lib/geoapify";
 import { Button } from "@/components/ui/button";
-import { MapZoomControls } from "./map-zoom-controls";
 import { Flag, LocateFixed, MapPin } from "lucide-react";
 import { useServiceArea } from "@/hooks/use-service-area";
 import { cn } from "@/lib/utils";
 import type { PlaceValue } from "./place-autocomplete-input";
 import styles from "./location-map.module.css";
 
-// Lingayen, Pangasinan, Philippines — used as the map's starting view
-// whenever no address has been picked yet.
-const DEFAULT_CENTER = { lat: 16.0206, lng: 120.2321 };
-
+const MAP_TILE_TIMEOUT_MS = 15_000;
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 const PIN_MOTION = "motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-safe:data-[dragging=true]:-translate-y-1.5";
-const MAP_TILE_TIMEOUT_MS = 15000;
 
-type Position = google.maps.LatLngLiteral;
-type SettledPin = Position & { draftKey: string; label: string | null };
+type SettledPin = Coordinates & { draftKey: string; label: string | null };
 
-function readCenter(map: google.maps.Map): Position {
-  const center = map.getCenter();
-  return { lat: center.lat(), lng: center.lng() };
-}
-
-function samePosition(a: Position, b: Position) {
+function samePosition(a: Coordinates, b: Coordinates) {
   return Math.abs(a.lat - b.lat) < 0.000001 && Math.abs(a.lng - b.lng) < 0.000001;
-}
-
-function pinnedLocation(position: Position) {
-  return `Pinned location (${position.lat.toFixed(4)}, ${position.lng.toFixed(4)})`;
 }
 
 function shortMapLabel(label: string) {
   return label.startsWith("Pinned location (") ? "Pinned location" : label.split(",")[0].trim();
-}
-
-function showRouteOverview(
-  map: google.maps.Map,
-  container: HTMLDivElement,
-  points: Position[],
-  animate = true,
-  pullBack = false,
-) {
-  // Keep the whole route in view, including turns away from the two stops.
-  const worldY = (lat: number) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2;
-  let minLng = Infinity, maxLng = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (const point of points) {
-    const y = worldY(point.lat);
-    minLng = Math.min(minLng, point.lng);
-    maxLng = Math.max(maxLng, point.lng);
-    minY = Math.min(minY, y);
-    maxY = Math.max(maxY, y);
-  }
-  const centerY = (minY + maxY) / 2;
-  const center = {
-    lat: Math.atan(Math.sinh(Math.PI * (1 - 2 * centerY))) * 180 / Math.PI,
-    lng: (minLng + maxLng) / 2,
-  };
-  const worldWidth = 256 * (maxLng - minLng) / 360;
-  const worldHeight = 256 * (maxY - minY);
-  const scale = Math.min(Math.max(1, container.clientWidth - 184) / worldWidth, Math.max(1, container.clientHeight - 100) / worldHeight);
-  const start = map.getCenter();
-  const startZoom = map.getZoom();
-  const zoomCap = pullBack && startZoom !== undefined && startZoom >= 13 ? Math.min(15, startZoom - 0.45) : 15;
-  const zoom = Math.max(0, Math.min(zoomCap, Math.log2(scale)));
-  const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY);
-  if (!animate || reducedMotion.matches || !start || startZoom === undefined) {
-    map.moveCamera({ center, zoom });
-    return;
-  }
-
-  const startLat = start.lat();
-  const startLng = start.lng();
-  const startedAt = performance.now();
-  let frameId: number;
-  const move = (now: number) => {
-    const progress = reducedMotion.matches ? 1 : Math.min(1, (now - startedAt) / 480);
-    const eased = progress * progress * (3 - 2 * progress);
-    map.moveCamera({
-      center: { lat: startLat + (center.lat - startLat) * eased, lng: startLng + (center.lng - startLng) * eased },
-      zoom: startZoom + (zoom - startZoom) * eased,
-    });
-    if (progress < 1) frameId = requestAnimationFrame(move);
-  };
-  frameId = requestAnimationFrame(move);
-  return () => cancelAnimationFrame(frameId);
 }
 
 export type LocationPickerPanel = {
@@ -137,7 +72,7 @@ export function LocationMap({
   animatePin?: boolean;
   routePreview?: { pickup: PlaceValue; dropoff: PlaceValue };
   routeColor?: string;
-  roadPath?: Position[];
+  roadPath?: Coordinates[];
   roadStatus?: "loading" | "unavailable";
   renderPickerPanel?: (panel: LocationPickerPanel) => ReactNode;
   pickerButtonClassName?: string;
@@ -148,13 +83,12 @@ export function LocationMap({
   const pinRef = useRef<HTMLDivElement>(null);
   const selectionRevision = useRef(0);
   const initialCenter = useRef(lat != null && lng != null ? { lat, lng } : null);
-  const mapRef = useRef<google.maps.Map | null>(null);
-  const geocoderRef = useRef<google.maps.Geocoder | null>(null);
+  const mapRef = useRef<Map | null>(null);
+  const confirmRequest = useRef<AbortController | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [confirming, setConfirming] = useState(false);
-  const confirmationPending = useRef(false);
   const [dragging, setDragging] = useState(false);
   const [settledPin, setSettledPin] = useState<SettledPin | null>(null);
   const [coverageError, setCoverageError] = useState<string | null>(null);
@@ -178,50 +112,36 @@ export function LocationMap({
   // separate message here only when the person drags to an unavailable pin.
   const selectedCoverageError = useMemo(() => area && lat != null && lng != null ? area.serviceAreaMessage(area.serviceAreaIssue({ lat, lng })) : null, [area, lat, lng]);
 
-  // One-time map setup.
   useEffect(() => {
     let cancelled = false;
-    let tilesLoaded: google.maps.MapsEventListener | undefined;
+    let dispose: (() => void) | undefined;
     let tileTimeout: number | undefined;
-    const finishWaitingForTiles = () => {
-      tilesLoaded?.remove();
-      tilesLoaded = undefined;
-      window.clearTimeout(tileTimeout);
-    };
-    loadGoogleMaps()
-      .then(() => {
-        const container = containerRef.current;
-        if (cancelled || !container) return;
+    loadLeaflet()
+      .then(L => {
+        if (cancelled || !containerRef.current) return;
         const center = initialCenter.current;
-        const map = new window.google.maps.Map(container, {
-          center: center ?? DEFAULT_CENTER,
-          zoom: center ? 16 : 13,
-          backgroundColor: getComputedStyle(container).backgroundColor,
-          colorScheme: container.closest(".dark") ? "DARK" : "LIGHT",
-          disableDefaultUI: true,
-          zoomControl: false,
-          gestureHandling: "greedy",
+        const result = createCustomerMap(L, containerRef.current, center ?? DEFAULT_MAP_CENTER, center ? 16 : 13, {
+          touchZoom: "center",
+          zoomSnap: 0,
         });
-        mapRef.current = map;
-        geocoderRef.current = new window.google.maps.Geocoder();
-        // A constructed map can still be a blank canvas on a cold connection.
-        tilesLoaded = map.addListener("tilesloaded", () => {
-          finishWaitingForTiles();
+        mapRef.current = result.map;
+        dispose = result.dispose;
+        const tileReady = () => {
+          window.clearTimeout(tileTimeout);
           if (!cancelled) setReady(true);
-        });
-        tileTimeout = window.setTimeout(() => {
-          finishWaitingForTiles();
-          if (!cancelled) setFailed(true);
-        }, MAP_TILE_TIMEOUT_MS);
+        };
+        tileTimeout = window.setTimeout(() => { if (!cancelled) setFailed(true); }, MAP_TILE_TIMEOUT_MS);
+        result.tiles.once("tileload", tileReady);
       })
       .catch(() => { if (!cancelled) setFailed(true); });
 
     return () => {
       cancelled = true;
-      finishWaitingForTiles();
+      window.clearTimeout(tileTimeout);
+      confirmRequest.current?.abort();
+      confirmRequest.current = null;
       mapRef.current = null;
-      geocoderRef.current = null;
-      confirmationPending.current = false;
+      dispose?.();
     };
   }, [attempt]);
 
@@ -230,12 +150,12 @@ export function LocationMap({
     if (!ready || !map || previewing || !restrictToServiceArea || !area) return;
     const checkCenter = () => {
       const position = map.getCenter();
-      const message = area.serviceAreaMessage(area.serviceAreaIssue({ lat: position.lat(), lng: position.lng() }));
+      const message = area.serviceAreaMessage(area.serviceAreaIssue(position));
       setCoverageError(message);
     };
-    const listener = map.addListener("idle", checkCenter);
+    map.on("moveend", checkCenter);
     checkCenter();
-    return () => listener.remove();
+    return () => { map.off("moveend", checkCenter); };
   }, [ready, previewing, restrictToServiceArea, area]);
 
   // Re-center (e.g. after picking an address in the search box above) —
@@ -244,53 +164,58 @@ export function LocationMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || previewing || lat == null || lng == null) return;
-    if (animatePin && window.matchMedia(REDUCED_MOTION_QUERY).matches) {
-      map.moveCamera({ center: { lat, lng }, zoom: 16 });
-    } else {
-      map.panTo({ lat, lng });
-      map.setZoom(16);
+    map.stop().setView({ lat, lng }, 16, { animate: false });
+  }, [ready, previewing, lat, lng]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map) return;
+    if (previewing) map.zoomControl.remove();
+    else map.zoomControl.addTo(map);
+    const interactions = [map.dragging, map.touchZoom, map.doubleClickZoom, map.boxZoom, map.keyboard];
+    for (const interaction of interactions) {
+      if (previewing) interaction.disable();
+      else interaction.enable();
     }
-  }, [ready, previewing, animatePin, lat, lng]);
+    if (previewing) return;
+
+    return attachTrackpadZoom(map);
+  }, [ready, previewing]);
 
   useEffect(() => {
     const map = mapRef.current;
     const pin = pinRef.current;
     if (!ready || !map || !pin || !animatePin || previewing) return;
     const settle = () => { delete pin.dataset.dragging; setDragging(false); };
-    const dragStart = map.addListener("dragstart", () => { pin.dataset.dragging = "true"; setDragging(true); });
-    const dragEnd = map.addListener("dragend", settle);
+    const dragStart = () => { pin.dataset.dragging = "true"; setDragging(true); };
+    map.on("dragstart", dragStart).on("dragend", settle);
     return () => {
-      dragStart.remove();
-      dragEnd.remove();
+      map.off("dragstart", dragStart).off("dragend", settle);
       delete pin.dataset.dragging;
     };
   }, [ready, animatePin, previewing]);
 
   useEffect(() => {
     const map = mapRef.current;
-    const geocoder = geocoderRef.current;
     if (!ready || !map || !area || previewing || !previewDropoffAddress) return;
 
-    let lastCenter = readCenter(map);
-    let draggingMap = false;
+    let lastCenter = map.getCenter();
     let movedByDrag = false;
     let timer: number | undefined;
-    let revision = 0;
-    const dragStart = map.addListener("dragstart", () => {
-      draggingMap = true;
+    let request: AbortController | undefined;
+    const cancelLookup = () => { window.clearTimeout(timer); request?.abort(); };
+    const dragStart = () => {
       movedByDrag = true;
-      revision++;
-      window.clearTimeout(timer);
-      setSettledPin({ ...lastCenter, draftKey, label: null });
-    });
-    const dragEnd = map.addListener("dragend", () => { draggingMap = false; });
-    const idle = map.addListener("idle", () => {
-      const position = readCenter(map);
-      if (draggingMap || (!movedByDrag && samePosition(lastCenter, position))) return;
+      cancelLookup();
+      setSettledPin({ lat: lastCenter.lat, lng: lastCenter.lng, draftKey, label: null });
+    };
+    const moveEnd = () => {
+      const { lat: pinLat, lng: pinLng } = map.getCenter();
+      const position = { lat: pinLat, lng: pinLng };
+      if (!movedByDrag && samePosition(lastCenter, position)) return;
       movedByDrag = false;
-      lastCenter = position;
-      window.clearTimeout(timer);
-      const current = ++revision;
+      cancelLookup();
+      lastCenter = map.getCenter();
       if (area.serviceAreaIssue(position)) {
         setSettledPin(null);
         return;
@@ -299,131 +224,94 @@ export function LocationMap({
         setSettledPin({ ...position, draftKey, label: selectedLabel });
         return;
       }
-
       setSettledPin({ ...position, draftKey, label: null });
-      const finish = (label: string) => {
-        if (current === revision) setSettledPin({ ...position, draftKey, label });
-      };
-      timer = window.setTimeout(() => {
-        if (!geocoder) finish(pinnedLocation(position));
-        else geocoder.geocode({ location: position }, (results, status) => {
-          const address = status === "OK" ? results?.[0]?.formatted_address : undefined;
-          finish(address || pinnedLocation(position));
-        });
-      }, 160);
-    });
+      const controller = new AbortController();
+      request = controller;
+      timer = window.setTimeout(async () => {
+        const label = await reverseGeocode(position, controller.signal).catch(() => null);
+        if (!controller.signal.aborted) setSettledPin({ ...position, draftKey, label: label ?? pinnedLocation(position) });
+      }, 240);
+    };
+    map.on("dragstart", dragStart).on("moveend", moveEnd);
     return () => {
-      revision++;
-      window.clearTimeout(timer);
-      dragStart.remove();
-      dragEnd.remove();
-      idle.remove();
+      cancelLookup();
+      map.off("dragstart", dragStart).off("moveend", moveEnd);
     };
   }, [area, draftKey, lat, lng, previewDropoffAddress, previewing, ready, selectedLabel]);
-
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!ready || !map || pickupLat == null || pickupLng == null || dropoffLat == null || dropoffLng == null) return;
-
-    selectionRevision.current++;
-    map.setOptions({ gestureHandling: "none", zoomControl: false, keyboardShortcuts: false, isFractionalZoomEnabled: true });
-    const pickup = { lat: pickupLat, lng: pickupLng };
-    const dropoff = { lat: dropoffLat, lng: dropoffLng };
-    const markers = [
-      { position: pickup, label: shortMapLabel(pickupLabel ?? "") || "Pickup", title: pickupLabel || "Pickup", color: "#16a34a" },
-      { position: dropoff, label: shortMapLabel(dropoffLabel ?? "") || "Drop-off", title: dropoffLabel || "Drop-off", color: pinColor },
-    ].map(({ position, label, title, color }) => new window.google.maps.Marker({
-      map, position, title, clickable: false,
-      label: { text: label, className: styles.mapLabel, color: "#183b33", fontSize: "11px", fontWeight: "600" },
-      icon: { path: window.google.maps.SymbolPath.CIRCLE, labelOrigin: new window.google.maps.Point(0, -2.5), scale: 10, fillColor: color, fillOpacity: 1, strokeColor: "#fff", strokeWeight: 2 },
-    }));
-    return () => {
-      markers.forEach(marker => marker.setMap(null));
-      map.setOptions({ gestureHandling: "greedy", zoomControl: false, keyboardShortcuts: true, isFractionalZoomEnabled: false });
-    };
-  }, [ready, pickupLat, pickupLng, pickupLabel, dropoffLat, dropoffLng, dropoffLabel, pinColor]);
 
   useEffect(() => {
     const map = mapRef.current;
     const container = containerRef.current;
     if (!ready || !map || !container || pickupLat == null || pickupLng == null || dropoffLat == null || dropoffLng == null) return;
 
-    const points = [{ lat: pickupLat, lng: pickupLng }, { lat: dropoffLat, lng: dropoffLng }, ...(roadPath ?? [])];
-    const routeLine = roadPath && roadPath.length >= 2 ? new window.google.maps.Polyline({
-      map,
-      path: roadPath,
-      strokeColor: routeColor,
-      strokeOpacity: 0.95,
-      strokeWeight: 5,
-      clickable: false,
-    }) : null;
-    const cancelMove = showRouteOverview(map, container, points, animatePin, !routeLine && animatePin);
-    let width = container.clientWidth;
-    let height = container.clientHeight;
-    const resize = new ResizeObserver(() => {
-      const nextWidth = container.clientWidth;
-      const nextHeight = container.clientHeight;
-      if (!nextWidth || !nextHeight || (nextWidth === width && nextHeight === height)) return;
-      width = nextWidth;
-      height = nextHeight;
-      cancelMove?.();
-      showRouteOverview(map, container, points, false);
-    });
-    resize.observe(container);
-    return () => {
-      cancelMove?.();
-      resize.disconnect();
-      routeLine?.setMap(null);
-    };
-  }, [ready, pickupLat, pickupLng, dropoffLat, dropoffLng, roadPath, animatePin, routeColor]);
+    selectionRevision.current++;
+    const pickup = { lat: pickupLat, lng: pickupLng };
+    const dropoff = { lat: dropoffLat, lng: dropoffLng };
+    let cancelled = false;
+    let cleanup: (() => void) | undefined;
+    loadLeaflet().then(L => {
+      if (cancelled) return;
+      const markers = [
+        { position: pickup, title: pickupLabel || "Pickup", color: "#16a34a" },
+        { position: dropoff, title: dropoffLabel || "Drop-off", color: pinColor },
+      ].map(({ position, title, color }) => {
+        const label = document.createElement("span");
+        label.className = styles.mapLabel;
+        label.textContent = shortMapLabel(title);
+        return addEndpointMarker(L, map, position, title, color)
+          .bindTooltip(label, { permanent: true, direction: "top", offset: [0, -12], className: styles.markerTooltip });
+      });
+      const routeLine = roadPath && roadPath.length >= 2
+        ? L.polyline(roadPath, { color: routeColor, opacity: 0.95, weight: 5, interactive: false }).addTo(map)
+        : null;
+      const bounds = L.latLngBounds([pickup, dropoff, ...(roadPath ?? [])]);
+      const fit = (animate: boolean) => {
+        const padding = L.point(Math.min(84, container.clientWidth / 5), Math.min(48, container.clientHeight / 5));
+        map.fitBounds(bounds, { padding, maxZoom: 15, animate });
+      };
+      fit(!window.matchMedia(REDUCED_MOTION_QUERY).matches);
+      const resize = new ResizeObserver(() => {
+        if (container.clientWidth && container.clientHeight) fit(false);
+      });
+      resize.observe(container);
+      cleanup = () => { resize.disconnect(); routeLine?.remove(); markers.forEach(marker => marker.remove()); };
+    }).catch(() => { if (!cancelled) setFailed(true); });
+    return () => { cancelled = true; cleanup?.(); };
+  }, [ready, pickupLat, pickupLng, pickupLabel, dropoffLat, dropoffLng, dropoffLabel, pinColor, roadPath, routeColor]);
 
   function recenter() {
-    const center = lat != null && lng != null ? { lat, lng } : DEFAULT_CENTER;
+    const center = lat != null && lng != null ? { lat, lng } : DEFAULT_MAP_CENTER;
     const zoom = lat != null && lng != null ? 16 : 13;
-    const map = mapRef.current;
-    if (!map) return;
-    if (window.matchMedia(REDUCED_MOTION_QUERY).matches) map.moveCamera({ center, zoom });
-    else {
-      map.panTo(center);
-      map.setZoom(zoom);
-    }
+    mapRef.current?.setView(center, zoom, { animate: !window.matchMedia(REDUCED_MOTION_QUERY).matches });
   }
 
-  function handleConfirm() {
+  async function handleConfirm() {
     const map = mapRef.current;
-    const geocoder = geocoderRef.current;
-    if (!map || confirmationPending.current) return;
+    if (!map || confirmRequest.current) return;
     const selection = previewDropoffAddress ? visibleSelection : null;
     if (previewDropoffAddress && !selection?.label) return;
-    const pos = selection ? { lat: selection.lat, lng: selection.lng } : readCenter(map);
+    const { lat: pinLat, lng: pinLng } = selection ?? map.getCenter();
+    const pos = { lat: pinLat, lng: pinLng };
     if (restrictToServiceArea && !area) return;
     const unavailable = restrictToServiceArea && area ? area.serviceAreaMessage(area.serviceAreaIssue(pos)) : null;
     setCoverageError(unavailable);
     if (unavailable) return;
 
-    if (selection?.label) {
-      onConfirm({ ...pos, label: selection.label });
+    const existingLabel = selection?.label ?? (selectedLabel && lat != null && lng != null && samePosition(pos, { lat, lng }) ? selectedLabel : null);
+    if (existingLabel) {
+      onConfirm({ ...pos, label: existingLabel });
       return;
     }
-
-    if (!geocoder) {
-      onConfirm({ ...pos, label: pinnedLocation(pos) });
-      return;
-    }
+    const controller = new AbortController();
+    confirmRequest.current = controller;
     const revision = selectionRevision.current;
-    confirmationPending.current = true;
     setConfirming(true);
-    geocoder.geocode({ location: pos }, (results, status) => {
-      if (mapRef.current !== map) return;
-      confirmationPending.current = false;
-      setConfirming(false);
-      if (revision !== selectionRevision.current) return;
-      const label =
-        status === "OK" && results && results[0]
-          ? results[0].formatted_address
-          : pinnedLocation(pos);
-      onConfirm({ ...pos, label });
-    });
+    const label = await reverseGeocode(pos, controller.signal).catch(() => null);
+    if (controller.signal.aborted) return;
+    confirmRequest.current = null;
+    setConfirming(false);
+    if (revision !== selectionRevision.current || !samePosition(pos, map.getCenter())) return;
+    onConfirm({ ...pos, label: label ?? pinnedLocation(pos) });
   }
 
   const coverageWarning = coverageError && (!sheetPicker || coverageError !== selectedCoverageError) ? coverageError : undefined;
@@ -443,7 +331,7 @@ export function LocationMap({
   const map = failed ? (
     <div className="m-4 space-y-3 rounded-xl border bg-muted/30 p-4 text-sm">
       <p role="alert">The map couldn’t load. Your address is kept.</p>
-      <Button type="button" variant="outline" className="min-h-12" onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>Retry map</Button>
+      <Button type="button" variant="outline" className="min-h-12" onClick={() => { setFailed(false); setReady(false); setConfirming(false); setAttempt(value => value + 1); }}>Retry map</Button>
     </div>
   ) : (
       <div
@@ -470,10 +358,9 @@ export function LocationMap({
         <div data-ready={ready} aria-hidden={ready} className={cn("flex items-center justify-center text-sm text-muted-foreground", styles.loadingSurface)}>
           {!ready && <p role="status" className="flex items-center gap-2"><FetchItLoader className="h-4 w-4" /> Loading map…</p>}
         </div>
-        {ready && !sheetPicker && !previewing && <MapZoomControls onZoomIn={() => { const map = mapRef.current; if (map) map.setZoom(Math.min(21, (map.getZoom() ?? 13) + 1)); }} onZoomOut={() => { const map = mapRef.current; if (map) map.setZoom(Math.max(3, (map.getZoom() ?? 13) - 1)); }} />}
         {/* Pin fixed to the center of the viewport — the map pans underneath it. */}
         {ready && !previewing && (
-          <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-full">
+          <div className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-full">
             <div ref={pinRef} className={animatePin ? PIN_MOTION : undefined}>
               {visibleSelection?.label && !coverageWarning && (
                 <span className={cn(styles.mapLabel, styles.centerPinLabel)} aria-hidden="true">{shortMapLabel(visibleSelection.label)}</span>

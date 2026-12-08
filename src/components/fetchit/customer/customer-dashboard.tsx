@@ -2,7 +2,8 @@
 import { startBookingTiming } from "@/lib/booking-client-timing";
 import { useCustomerOverlayHistory } from "@/hooks/use-customer-overlay-history";
 import { CustomerAppShell } from "../shared/customer-app-shell";
-import { loadGoogleMaps } from "@/lib/google-maps-loader";
+import { loadLeaflet } from "@/lib/customer-map";
+import { reverseGeocode } from "@/lib/geoapify";
 import { RiderProfile } from "../shared/rider-profile";
 
 import { BookingHistoryRow } from "../shared/booking-history-row";
@@ -235,8 +236,8 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
   const [showNew, setShowNew] = useState(() => useAppStore.getState().newBookingRequested);
   useEffect(() => {
     if (!showNew || !online || offlineAccess) return;
-    // Start the map SDK while the booking rating check is still running.
-    void loadGoogleMaps().catch(() => {});
+    // Load the map while the booking rating check is still running.
+    void loadLeaflet().catch(() => {});
   }, [showNew, online, offlineAccess]);
   const newBookingRequested = useAppStore(s => s.newBookingRequested);
   useEffect(() => { if (!newBookingRequested) return; let cancelled = false; queueMicrotask(() => { if (cancelled) return; setShowNew(true); useAppStore.getState().clearNewBookingRequest(); }); return () => { cancelled = true; }; }, [newBookingRequested]);
@@ -435,17 +436,6 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
         <DialogContent
           data-booking-dialog=""
           className={cn("mobile-fullscreen-dialog top-0 left-0 translate-x-0 translate-y-0 sm:top-1/2 sm:left-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 flex flex-col overflow-hidden p-0 sm:max-w-2xl sm:p-0", bookingStyles.dialog)}
-          onPointerDownOutside={(e) => {
-            // Google's address-suggestion dropdown (.pac-container) is
-            // rendered directly on <body>, outside this dialog's own DOM
-            // subtree. Without this check, Radix treats a click on a
-            // suggestion as an "outside click" and swallows it before the
-            // address gets selected.
-            const target = e.target as HTMLElement;
-            if (target.closest(".pac-container")) {
-              e.preventDefault();
-            }
-          }}
         >
           <DialogHeader className={cn("shrink-0 px-4 pt-4 sm:px-6", bookingStyles.header)}>
             <DialogTitle className="flex items-center gap-2">
@@ -705,19 +695,17 @@ function BookingForm({
           setDropoffLat(String(lat));
           setDropoffLng(String(lng));
         }
-        try {
-          await loadGoogleMaps();
-          const geocoder = new window.google.maps.Geocoder();
-          geocoder.geocode({ location: { lat, lng } }, (results, status) => {
-            if (status === "OK" && results && results[0]) {
-              const address = results[0].formatted_address;
-              if (target === "pickup") setPickupLabel(address);
-              else setDropoffLabel(address);
-            }
-          });
-        } catch {
-          // No API key / script failed to load — keep the raw coordinate label.
-        }
+        const address = await reverseGeocode({ lat, lng }).catch(() => null);
+        if (!address) return;
+        setDraft(previous => {
+          if (target === "pickup" && previous.pickupLat === String(lat) && previous.pickupLng === String(lng) && previous.pickupLabel === rawLabel) {
+            return { ...previous, pickupLabel: address };
+          }
+          if (target === "dropoff" && previous.dropoffLat === String(lat) && previous.dropoffLng === String(lng) && previous.dropoffLabel === rawLabel) {
+            return { ...previous, dropoffLabel: address };
+          }
+          return previous;
+        });
       },
       (failure) => {
         setLocationFeedback({target, message: failure.code === 1 ? "Allow location access in your browser or search for an address." : "Couldn’t find your location. Check location settings or search for an address."});
@@ -964,8 +952,6 @@ function BookingForm({
     const isPickup = target === "pickup";
     const name = isPickup ? "pickup" : "drop-off";
     const label = isPickup ? pickupLabel : dropoffLabel;
-    const lat = isPickup ? pickupLat : dropoffLat;
-    const lng = isPickup ? pickupLng : dropoffLng;
     const setLabel = isPickup ? setPickupLabel : setDropoffLabel;
     const id = isPickup ? "booking-pickup" : "booking-dropoff";
     const clearCoordinates = () => {
@@ -993,9 +979,15 @@ function BookingForm({
             required
           /> : <Input id={id} aria-label={`${isPickup ? "Pickup" : "Drop-off"} address`} className="sm:col-span-3" placeholder={`Type ${name} address or choose a saved place`} value={label} onChange={event => { setLabel(event.target.value); clearCoordinates(); }} />}
         </div>
-        <SavedPlaces place={label && lat && lng ? { label, lat: Number(lat), lng: Number(lng) } : null} onSelect={place => selectPlace(target, place)} />
+        {!mobileBooking && savedPlacesFor(target)}
       </>
     );
+  }
+
+  function savedPlacesFor(target: "pickup" | "dropoff") {
+    const [label, latitude, longitude] = target === "pickup" ? [pickupLabel, pickupLat, pickupLng] : [dropoffLabel, dropoffLat, dropoffLng];
+    const place = label && latitude && longitude ? { label, lat: Number(latitude), lng: Number(longitude) } : null;
+    return <SavedPlaces place={place} onSelect={saved => selectPlace(target, saved)} />;
   }
 
   function pickerPanel(target: "pickup" | "dropoff", panel: LocationPickerPanel) {
@@ -1022,6 +1014,7 @@ function BookingForm({
             {chosen && panel.confirmButton && <Button type="button" className="w-full" variant="outline" onClick={() => advanceLocation(target)}>Use selected address</Button>}
           </div>
         </details>
+        {savedPlacesFor(target)}
         {panel.coverageWarning && <p role="status" className="text-sm text-destructive">{panel.coverageWarning}</p>}
         {panel.confirmButton ?? (
           <Button type="button" className={bookingStyles.primaryAction} disabled={!chosen} onClick={() => advanceLocation(target)}>
@@ -1062,11 +1055,7 @@ function BookingForm({
     <form
       onSubmit={(e) => e.preventDefault()}
       onKeyDown={(e) => {
-        // Google's address-suggestion widget simulates an Enter keypress
-        // when a suggestion is selected, which browsers otherwise treat as
-        // "submit this form." Block that everywhere in this wizard —
-        // the ONLY way to actually book is an explicit click on the
-        // "Confirm booking" button.
+        // Only the explicit confirmation action submits a booking.
         if (e.key === "Enter" && !(e.target as HTMLElement).closest("button, summary, select, textarea")) e.preventDefault();
       }}
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
@@ -1110,6 +1099,7 @@ function BookingForm({
             lng={Number(mapIsPickup ? pickupLng : dropoffLng) || null}
             pinColor={mapIsPickup ? "#16a34a" : "#dc2626"}
             confirmLabel={mapIsPickup ? "Use this pickup" : "Use this drop-off"}
+            selectedLabel={mapIsPickup ? pickupLabel : dropoffLabel}
             onBackToSearch={() => setPinPicker(null)}
             onConfirm={place => { const target = mapIsPickup ? "pickup" : "dropoff"; selectPlace(target, place); advanceLocation(target); }}
           />
@@ -1140,6 +1130,7 @@ function BookingForm({
             lng={pickupLng ? Number(pickupLng) : null}
             pinColor="#16a34a"
             confirmLabel="Use this pickup"
+            selectedLabel={pickupLabel}
             className={bookingStyles.mapFrame}
             mapClassName={bookingStyles.mapViewport}
             renderPickerPanel={panel => pickerPanel("pickup", panel)}

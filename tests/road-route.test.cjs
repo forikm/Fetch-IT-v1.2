@@ -17,11 +17,18 @@ function hook(request){
   useRef(initial){const i=index++;return slots[i]??={current:initial};},
   useEffect(fn,deps){const i=index++,old=effects.get(i);if(!old||deps.some((dep,j)=>!Object.is(dep,old.deps[j])))queue.push(()=>{old?.cleanup?.();effects.set(i,{deps,cleanup:fn()});});},
  };
- class Polyline{constructor(options){this.options=options;this.map=options.map;lines.push(this);}setMap(map){this.map=map;}}
- class Bounds{points=[];extend(point){this.points.push(point);}}
- const mapRef={current:{fitBounds(bounds){fits.push(bounds.points);}}},exports={};
- new Function("exports","require","window",hookSource)(exports,name=>name==="react"?react:{roadRouteKey:(a,b)=>[a.lat,a.lng,b.lat,b.lng].join(","),requestRoadRoute:(...args)=>{requests++;return request(...args);}},
- {google:{maps:{Polyline,LatLngBounds:Bounds}}});
+ class Polyline {
+  constructor(path, options) { this.options = { ...options, path }; lines.push(this); }
+  addTo(map) { this.map = map; return this; }
+  remove() { this.map = null; }
+ }
+ const mapRef={current:{fitBounds(bounds){fits.push(bounds);}}},exports={};
+ const L = { polyline: (path, options) => new Polyline(path, options), latLngBounds: points => points };
+ new Function("exports","require",hookSource)(exports,name=>{
+  if (name==="react") return react;
+  if (name==="@/lib/customer-map") return { loadLeaflet: async () => L };
+  return {roadRouteKey:(a,b)=>[a.lat,a.lng,b.lat,b.lng].join(","),requestRoadRoute:(...args)=>{requests++;return request(...args);}};
+ });
  function render(update={}){props={...props,...update};index=0;tree=exports.useRoadRoute(mapRef,props.ready,props.pickup,props.dropoff,props.extraPoints,props.mapVersion,undefined,props.manuallyPanned);for(const effect of queue.splice(0))effect();return tree;}
  return{render,lines,fits,mapRef,requests:()=>requests,close(){for(const effect of effects.values())effect.cleanup?.();}};
 }

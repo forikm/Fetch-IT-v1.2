@@ -156,34 +156,39 @@ test("the map draws, moves and removes the customer marker alongside booking mar
   const states = [], refs = [], markers = [];
   let index = 0, refIndex = 0, effects = [], drag, pans = 0, mapOptions;
   class Marker {
-    constructor(options) { this.options = options; this.position = options.position; this.map = options.map; markers.push(this); }
-    setMap(map) { this.map = map; }
-    setPosition(point) { this.position = point; }
+    constructor(position, options) { Object.assign(this, { position, options }); markers.push(this); }
+    addTo(map) { this.map = map; return this; }
+    bindTooltip(title) { this.title = title; return this; }
+    setLatLng(point) { this.position = point; }
+    remove() { this.map = null; }
   }
-  class Map {
-    constructor(_host, options) { mapOptions = options; }
-    fitBounds(bounds) { this.bounds = bounds; }
-    getBounds() { return { contains: () => false }; }
-    panTo() { pans++; }
-    addListener(event, handler) {
-      assert.equal(event, "dragstart");
-      drag = handler;
-      return { remove() { drag = undefined; } };
-    }
-  }
-  class LatLngBounds {
-    points = [];
-    extend(point) { this.points.push(point); }
-  }
+  const map = {
+    fitBounds(bounds) { this.bounds = bounds; },
+    getBounds() { return { contains: () => false }; },
+    panTo() { pans++; },
+    on(event, handler) { assert.equal(event, "dragstart"); drag = handler; },
+    off(event, handler) { assert.equal(event, "dragstart"); assert.equal(handler, drag); drag = undefined; },
+  };
+  const L = {
+    latLngBounds: points => points,
+    circleMarker: (position, options) => new Marker(position, options),
+  };
   const { LiveTrackingMap } = load("../src/components/fetchit/shared/live-tracking-map.tsx", {
     react: {
       useRef(initial) { const slot = refIndex++; return refs[slot] ??= { current: initial }; },
-      useState(initial) { const slot = index++; if (!(slot in states)) states[slot] = initial; return [states[slot], value => { states[slot] = value; }]; },
+      useState(initial) { const slot = index++; if (!(slot in states)) states[slot] = initial; return [states[slot], value => { states[slot] = typeof value === "function" ? value(states[slot]) : value; }]; },
       useEffect(effect) { effects.push(effect); },
     },
-    "@/lib/google-maps-loader": { loadGoogleMaps: async () => {} },
+    "@/lib/customer-map": {
+      loadLeaflet: async () => L,
+      createCustomerMap: (_L, _container, _center, _zoom, options) => {
+        mapOptions = options;
+        return { map, dispose: () => markers.forEach(marker => marker.remove()) };
+      },
+      attachTrackpadZoom: () => () => {},
+      addEndpointMarker: (_L, map, position, title) => new Marker(position, {}).addTo(map).bindTooltip(title),
+    },
     "@/hooks/use-road-route": { useRoadRoute: () => ({ path: [], warnings: [], loading: false, error: null, retry() {} }) },
-    globals: { window: { google: { maps: { Marker, Map, LatLngBounds, Polyline: class { setMap() {} }, SymbolPath: { CIRCLE: 0 } } } } },
   });
   const props = { pickup: { lat: 14.6, lng: 120.9 }, dropoff: { lat: 14.7, lng: 121 }, rider: null, customer: { lat: 14.61, lng: 120.91 } };
   function render() { index = 0; refIndex = 0; effects = []; return LiveTrackingMap(props); }
@@ -191,13 +196,13 @@ test("the map draws, moves and removes the customer marker alongside booking mar
   refs[0].current = {};
   const cleanup = effects[0]();
   await Promise.resolve();
-  assert.equal(mapOptions.gestureHandling, "greedy");
+  assert.equal(mapOptions.zoomSnap, 0);
   render();
   effects[2]();
-  const customer = markers.find(marker => marker.options.title === "Your current location");
+  const customer = markers.find(marker => marker.title === "Your current location");
   assert(customer);
-  assert.equal(customer.options.icon.fillColor, "#2563eb");
-  assert.equal(customer.map.bounds.points.length, 3);
+  assert.equal(customer.options.fillColor, "#2563eb");
+  assert.equal(customer.map.bounds.length, 3);
   props.customer = { lat: 14.62, lng: 120.92 };
   render(); effects[2]();
   assert.equal(customer.position, props.customer);

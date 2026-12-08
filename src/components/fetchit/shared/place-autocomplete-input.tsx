@@ -1,18 +1,13 @@
 "use client";
 
-import { FetchItLoader } from "@/components/fetchit/shared/loading";
-
-// A drop-in replacement for a plain address <Input>. As the person types,
-// Google Places suggests real addresses; picking one fills in a proper
-// label AND the lat/lng behind the scenes — no manual coordinate entry.
-
-import { useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { loadGoogleMaps } from "@/lib/google-maps-loader";
+import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { MapPin } from "lucide-react";
+import { FetchItLoader } from "@/components/fetchit/shared/loading";
+import { Input } from "@/components/ui/input";
+import { geoapifyKey, searchAddresses, type PlaceValue } from "@/lib/geoapify";
+import { cn } from "@/lib/utils";
 
-export type PlaceValue = { label: string; lat: number; lng: number };
+export type { PlaceValue } from "@/lib/geoapify";
 
 export function PlaceAutocompleteInput({
   placeholder,
@@ -37,65 +32,137 @@ export function PlaceAutocompleteInput({
   describedBy?: string;
   guidance?: string | null;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const onChangeRef = useRef(onChange);
-  const [ready, setReady] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const [failed, setFailed] = useState<string | null>(null);
-
-  useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
+  const listId = useId();
+  const [query, setQuery] = useState("");
+  const [focused, setFocused] = useState(false);
+  const [active, setActive] = useState(-1);
+  const [search, setSearch] = useState<{ query: string; places: PlaceValue[]; failed?: boolean }>();
+  const term = query.trim();
+  const searching = !!geoapifyKey && focused && term.length >= 3 && term === value.trim();
+  const result = searching && search?.query === term ? search : undefined;
+  const places = result?.places ?? [];
+  const open = places.length > 0;
 
   useEffect(() => {
-    let cancelled = false;
-    let autocomplete: google.maps.places.Autocomplete | null = null;
-    let listener: google.maps.MapsEventListener | null = null;
-
-    loadGoogleMaps()
-      .then(() => {
-        if (cancelled || !inputRef.current) return;
-        autocomplete = new window.google.maps.places.Autocomplete(inputRef.current, {
-          fields: ["formatted_address", "name", "geometry"],
+    if (!searching) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      searchAddresses(term, controller.signal)
+        .then(places => {
+          if (!controller.signal.aborted) setSearch({ query: term, places });
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setSearch({ query: term, places: [], failed: true });
         });
-        listener = autocomplete.addListener("place_changed", () => {
-          const place = autocomplete!.getPlace();
-          const lat = place.geometry?.location?.lat();
-          const lng = place.geometry?.location?.lng();
-          if (lat == null || lng == null) return; // user hit Enter with no selection
-          const label = place.formatted_address || place.name || "";
-          onChangeRef.current({ label, lat, lng });
-        });
-        setReady(true);
-      })
-      .catch((err: Error) => {
-        if (!cancelled) setFailed(err.message);
-      });
+    }, 300);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [searching, term]);
 
-    return () => {
-      cancelled = true;
-      if (listener) listener.remove();
-    };
-  }, [attempt]);
+  function select(place: PlaceValue) {
+    setQuery("");
+    setActive(-1);
+    onChange(place);
+  }
+
+  function handleKeys(event: KeyboardEvent<HTMLInputElement>) {
+    if (!searching || event.nativeEvent.isComposing) return;
+    switch (event.key) {
+      case "ArrowDown":
+      case "ArrowUp": {
+        if (!open) return;
+        event.preventDefault();
+        const position = event.key === "ArrowDown"
+          ? (active + 1) % places.length
+          : (active <= 0 ? places.length - 1 : active - 1);
+        setActive(position);
+        document.getElementById(listId + "-" + position)?.scrollIntoView({ block: "nearest" });
+        break;
+      }
+      case "Enter":
+        if (open && places[active]) {
+          event.preventDefault();
+          select(places[active]);
+        }
+        break;
+      case "Escape":
+        if (!open) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setFocused(false);
+        setActive(-1);
+        break;
+    }
+  }
 
   return (
-    <div className="sm:col-span-3">
+    <div
+      className="relative min-w-0 sm:col-span-3"
+      onBlur={event => {
+        if (event.currentTarget.contains(event.relatedTarget)) return;
+        setFocused(false);
+        setActive(-1);
+      }}
+    >
       <div className="relative">
-      <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
-      <Input
-        id={id}
-        aria-describedby={[describedBy, id && (failed || guidance) ? id + "-guidance" : undefined].filter(Boolean).join(" ") || undefined}
-        ref={inputRef}
-        placeholder={failed ? "Type an address (autocomplete unavailable)" : placeholder}
-        value={value}
-        onChange={(e) => { onTextChange(e.target.value); onInvalid?.(); }}
-        required={required}
-        className={`pl-9 ${className ?? ""}`}
-        autoComplete="off"
-      />
-      {!ready && !failed && (
-        <FetchItLoader className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-      )}
+        <MapPin aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          id={id}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={open}
+          aria-controls={open ? listId : undefined}
+          aria-activedescendant={open && places[active] ? listId + "-" + active : undefined}
+          aria-describedby={describedBy}
+          placeholder={placeholder}
+          value={value}
+          onFocus={() => setFocused(true)}
+          onKeyDown={handleKeys}
+          onChange={event => {
+            const text = event.target.value;
+            onTextChange(text);
+            onInvalid?.();
+            setFocused(true);
+            setActive(-1);
+            setQuery(text);
+          }}
+          required={required}
+          className={cn("px-9", className)}
+          autoComplete="off"
+        />
+        {searching && !result && <FetchItLoader className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />}
       </div>
-      {failed ? <div id={id ? id + "-guidance" : undefined} role="alert" className="mt-2 space-y-2 text-sm"><p>Address search couldn’t load. Your text is saved.</p><Button type="button" variant="outline" className="min-h-12" onClick={() => { setFailed(null); setReady(false); setAttempt(value => value + 1); }}>Retry address search</Button></div> : guidance && <p id={id ? id + "-guidance" : undefined} className="mt-2 text-sm text-muted-foreground">{guidance}</p>}
+      {open && (
+        <div className="mt-1 rounded-xl border bg-popover text-popover-foreground shadow-sm">
+          <ul id={listId} role="listbox" aria-label="Address suggestions" className="max-h-44 overflow-auto p-1">
+            {places.map((place, index) => (
+              <li key={place.label + "," + place.lat + "," + place.lng} role="presentation">
+                <button
+                  id={listId + "-" + index}
+                  type="button"
+                  role="option"
+                  aria-selected={index === active}
+                  tabIndex={-1}
+                  className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-accent aria-selected:bg-accent"
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => select(place)}
+                >
+                  {place.label}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">
+            Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer" className="underline">Geoapify</a>
+          </p>
+        </div>
+      )}
+      {guidance && !searching && geoapifyKey && <p className="mt-1 text-xs text-muted-foreground">{guidance}</p>}
+      {(!geoapifyKey || result?.failed) && (
+        <p role="status" className="mt-1 text-xs text-muted-foreground">Address search is unavailable. Choose a location on the map.</p>
+      )}
+      {result && !result.failed && !open && (
+        <p role="status" className="mt-1 text-xs text-muted-foreground">No addresses found. Try a nearby landmark or use the map.</p>
+      )}
     </div>
   );
 }

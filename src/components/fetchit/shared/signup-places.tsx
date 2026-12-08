@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, BookmarkCheck, BriefcaseBusiness, Check, Home, LocateFixed, MapPin, Pencil, School } from "lucide-react";
 import { useCustomerData } from "@/hooks/use-customer-data";
 import { useAppStore } from "@/lib/store";
-import { loadGoogleMaps } from "@/lib/google-maps-loader";
+import { pinnedLocation, reverseGeocode } from "@/lib/geoapify";
 import { mergeSavedPlaces, setOnboardingPending, type SavedPlace } from "@/lib/signup-onboarding";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -179,13 +179,8 @@ function PlacePicker({ value, isHome, onChange }: { value: PlaceDraft; isHome: b
     try {
       const position = await new Promise<GeolocationPosition>((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 12000, maximumAge: 60000, enableHighAccuracy: true }));
       if (!alive.current) return;
-      await loadGoogleMaps();
-      if (!alive.current) return;
       const location = { lat: position.coords.latitude, lng: position.coords.longitude };
-      const label = await new Promise<string>((resolve, reject) => new window.google.maps.Geocoder().geocode({ location }, (results, status) => {
-        if (status === "OK" && results?.[0]) resolve(results[0].formatted_address);
-        else reject(new Error("Address unavailable"));
-      }));
+      const label = await reverseGeocode(location).catch(() => null) ?? pinnedLocation(location);
       if (alive.current) onChange({ place: { ...location, label }, text: label });
     } catch {
       if (alive.current) setLocationError("We couldn’t find your location. Allow location access or search for your address instead.");
@@ -202,7 +197,7 @@ function PlacePicker({ value, isHome, onChange }: { value: PlaceDraft; isHome: b
     </div>
     <Button type="button" variant="outline" className="w-full" disabled={locating} onClick={() => void locateCurrentAddress()}>{locating ? <FetchItLoader className="size-4" /> : <LocateFixed aria-hidden="true" />}{locating ? "Finding your location…" : "Use my current location"}</Button>
     {locationError && <p role="alert" className="text-xs text-destructive">{locationError}</p>}
-    <LocationMap lat={value.place?.lat ?? null} lng={value.place?.lng ?? null} pinColor="#bd4c1d" mapClassName="h-36 sm:h-40" onConfirm={place => onChange({ place, text: place.label })} />
+    <LocationMap lat={value.place?.lat ?? null} lng={value.place?.lng ?? null} selectedLabel={value.place?.label} pinColor="#bd4c1d" mapClassName="h-36 sm:h-40" onConfirm={place => onChange({ place, text: place.label })} />
     {value.place && <div role="status" className="flex items-start gap-2 rounded-xl bg-secondary/60 px-3 py-2 text-xs leading-5"><Check className="mt-0.5 size-4 shrink-0" aria-hidden="true" /><span>{value.place.label}</span></div>}
   </div>;
 }

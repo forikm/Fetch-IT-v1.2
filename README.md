@@ -40,7 +40,7 @@ The legacy demo account still uses **Try the demo customer account**. Existing c
 Use npm and the committed `package-lock.json` in all three apps. The duplicate Bun lockfiles were removed.
 
 ```bash
-cp .env.example .env          # fill in DATABASE_URL + Google Maps key
+cp .env.example .env          # fill in DATABASE_URL + Geoapify key
 npm install
 npm run dev                   # http://localhost:3000
 ```
@@ -50,7 +50,7 @@ npm run dev                   # http://localhost:3000
 1. Push this folder to a GitHub repo and import it in Vercel.
 2. Set environment variables (Project → Settings → Environment Variables):
    - `DATABASE_URL` — the shared Neon PostgreSQL connection string.
-   - `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` — a Maps/Places-enabled Google key.
+   - `NEXT_PUBLIC_GEOAPIFY_API_KEY` — a Geoapify browser key for map tiles and address lookup.
 3. Deploy. The build runs `prisma generate && next build` (no DB push on build).
 
 ## Database

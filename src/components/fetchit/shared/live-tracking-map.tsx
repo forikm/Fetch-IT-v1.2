@@ -8,7 +8,8 @@ import { useRoadRoute } from "@/hooks/use-road-route";
 import { MapZoomControls } from "./map-zoom-controls";
 import { RoadRouteStatus } from "./road-route-status";
 import { MapPinOff } from "lucide-react";
-import { loadGoogleMaps } from "@/lib/google-maps-loader";
+import type { CircleMarker, Map } from "leaflet";
+import { addEndpointMarker, attachTrackpadZoom, createCustomerMap, loadLeaflet } from "@/lib/customer-map";
 
 type Point = { lat: number; lng: number };
 
@@ -34,155 +35,106 @@ export function LiveTrackingMap({
   className?: string;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<google.maps.Map | null>(null);
-  const riderMarkerRef = useRef<google.maps.Marker | null>(null);
-  const customerMarkerRef = useRef<google.maps.Marker | null>(null);
+  const mapRef = useRef<Map | null>(null);
+  const riderMarkerRef = useRef<CircleMarker | null>(null);
+  const customerMarkerRef = useRef<CircleMarker | null>(null);
   const manuallyPanned = useRef(false);
   const [showRecenter, setShowRecenter] = useState(false);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [mapVersion, setMapVersion] = useState(0);
+  const leaflet = useRef<Awaited<ReturnType<typeof loadLeaflet>> | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    let pickupMarker: google.maps.Marker | null = null;
-    let dropoffMarker: google.maps.Marker | null = null;
-    let dragListener: google.maps.MapsEventListener | undefined;
+    let dispose: (() => void) | undefined;
+    let detachPinch: (() => void) | undefined;
 
-    loadGoogleMaps()
-      .then(() => {
+    loadLeaflet()
+      .then(L => {
         if (cancelled || !containerRef.current) return;
-
-        const map = new window.google.maps.Map(containerRef.current, {
-          center: pickup,
-          zoom: preview ? 13 : 14,
-          disableDefaultUI: true,
+        const created = createCustomerMap(L, containerRef.current, pickup, preview ? 13 : 14, {
           zoomControl: false,
-          fullscreenControl: false,
-          gestureHandling: "greedy",
-          mapTypeControl: false,
-          streetViewControl: false,
+          zoomSnap: 0,
         });
+        const { map } = created;
+        dispose = () => { map.off("dragstart", onDragStart); created.dispose(); };
+        detachPinch = attachTrackpadZoom(map);
         manuallyPanned.current = false;
         setShowRecenter(false);
-        dragListener = map.addListener("dragstart", () => {
+        function onDragStart() {
           manuallyPanned.current = true;
           if (!preview) setShowRecenter(true);
-        });
+        }
+        map.on("dragstart", onDragStart);
         mapRef.current = map;
+        leaflet.current = L;
+        addEndpointMarker(L, map, pickup, "Pickup", "#16a34a", "A");
+        addEndpointMarker(L, map, dropoff, "Drop-off", "#dc2626", "B");
+        map.fitBounds(L.latLngBounds([pickup, dropoff]), { padding: [32, 32], maxZoom: 16 });
         setMapVersion(value => value + 1);
-
-        pickupMarker = new window.google.maps.Marker({
-          position: pickup,
-          map,
-          title: "Pickup",
-          label: { text: "A", color: "#fff", fontSize: "11px", fontWeight: "700" },
-        });
-        dropoffMarker = new window.google.maps.Marker({
-          position: dropoff,
-          map,
-          title: "Drop-off",
-          label: { text: "B", color: "#fff", fontSize: "11px", fontWeight: "700" },
-        });
-
-        const bounds = new window.google.maps.LatLngBounds();
-        bounds.extend(pickup);
-        bounds.extend(dropoff);
-        if (rider) bounds.extend(rider);
-        map.fitBounds(bounds, 64);
         setReady(true);
       })
       .catch(() => { if (!cancelled) setFailed(true); });
 
     return () => {
       cancelled = true;
-      dragListener?.remove();
-      pickupMarker?.setMap(null);
-      dropoffMarker?.setMap(null);
-      riderMarkerRef.current?.setMap(null);
+      detachPinch?.();
+      dispose?.();
       riderMarkerRef.current = null;
-      customerMarkerRef.current?.setMap(null);
       customerMarkerRef.current = null;
       mapRef.current = null;
+      leaflet.current = null;
     };
-    // Pickup/drop-off belong to one booking and do not change while mounted.
   }, [pickup.lat, pickup.lng, dropoff.lat, dropoff.lng, attempt, preview]);
 
   const road = useRoadRoute(mapRef, ready, pickup, dropoff, [rider, customer], mapVersion, vehicleClass, manuallyPanned, routeColor);
 
   function recenterMap() {
     const map = mapRef.current;
-    if (!map) return;
+    const L = leaflet.current;
+    if (!map || !L) return;
     manuallyPanned.current = false;
     setShowRecenter(false);
-    const bounds = new window.google.maps.LatLngBounds();
-    for (const point of [pickup, dropoff, ...road.path, rider, customer]) if (point) bounds.extend(point);
-    map.fitBounds(bounds, 64);
+    const points = [pickup, dropoff, ...road.path, rider, customer].filter(point => point !== null);
+    map.fitBounds(L.latLngBounds(points), { padding: [32, 32], maxZoom: 16 });
   }
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!ready || !map) return;
+    const L = leaflet.current;
+    if (!ready || !map || !L) return;
     if (!rider) {
-      riderMarkerRef.current?.setMap(null);
+      riderMarkerRef.current?.remove();
       riderMarkerRef.current = null;
       return;
     }
-
     if (!riderMarkerRef.current) {
-      riderMarkerRef.current = new window.google.maps.Marker({
-        position: rider,
-        map,
-        title: "Your rider",
-        zIndex: 10,
-        icon: {
-          path: window.google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
-          fillColor: "#f97316",
-          fillOpacity: 1,
-          strokeColor: "#ffffff",
-          strokeWeight: 2,
-          scale: 7,
-        },
-      });
-    } else {
-      riderMarkerRef.current.setPosition(rider);
-    }
-
-    if (manuallyPanned.current) return;
-    const visible = map.getBounds();
-    if (visible && !visible.contains(rider)) map.panTo(rider);
+      riderMarkerRef.current = L.circleMarker(rider, {
+        radius: 8, color: "#ffffff", weight: 2, fillColor: "#f97316", fillOpacity: 1,
+      }).addTo(map).bindTooltip("Your rider");
+    } else riderMarkerRef.current.setLatLng(rider);
+    if (!manuallyPanned.current && !map.getBounds().contains(rider)) map.panTo(rider);
   }, [ready, mapVersion, rider?.lat, rider?.lng]);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!ready || !map) return;
+    const L = leaflet.current;
+    if (!ready || !map || !L) return;
     if (!customer) {
-      customerMarkerRef.current?.setMap(null);
+      customerMarkerRef.current?.remove();
       customerMarkerRef.current = null;
       return;
     }
     if (!customerMarkerRef.current) {
-      customerMarkerRef.current = new window.google.maps.Marker({
-        position: customer,
-        map,
-        title: "Your current location",
-        zIndex: 20,
-        icon: {
-          path: window.google.maps.SymbolPath.CIRCLE,
-          fillColor: "#2563eb",
-          fillOpacity: 1,
-          strokeColor: "#ffffff",
-          strokeWeight: 3,
-          scale: 8,
-        },
-      });
+      customerMarkerRef.current = L.circleMarker(customer, {
+        radius: 8, color: "#ffffff", weight: 3, fillColor: "#2563eb", fillOpacity: 1,
+      }).addTo(map).bindTooltip("Your current location");
       if (!manuallyPanned.current) recenterMap();
     } else {
-      customerMarkerRef.current.setPosition(customer);
-      if (manuallyPanned.current) return;
-      const visible = map.getBounds();
-      if (visible && !visible.contains(customer)) map.panTo(customer);
+      customerMarkerRef.current.setLatLng(customer);
+      if (!manuallyPanned.current && !map.getBounds().contains(customer)) map.panTo(customer);
     }
   }, [ready, mapVersion, customer?.lat, customer?.lng, pickup.lat, pickup.lng, dropoff.lat, dropoff.lng]);
 
@@ -196,13 +148,13 @@ export function LiveTrackingMap({
 
   return (
     <div className={`relative ${className}`}>
-      <div ref={containerRef} className="absolute inset-0" />
+      <div ref={containerRef} className="absolute inset-0 z-0" />
       {!ready && (
         <div className="absolute inset-0 grid place-items-center bg-muted/50">
           <FetchItLoader className="h-6 w-6 text-primary" />
         </div>
       )}
-      {ready && !preview && <MapZoomControls onRecenter={showRecenter ? recenterMap : undefined} onZoomIn={() => { const map = mapRef.current; if (map) map.setZoom(Math.min(21, (map.getZoom() ?? 14) + 1)); }} onZoomOut={() => { const map = mapRef.current; if (map) map.setZoom(Math.max(3, (map.getZoom() ?? 14) - 1)); }} />}
+      {ready && !preview && <MapZoomControls onRecenter={showRecenter ? recenterMap : undefined} onZoomIn={() => { const map = mapRef.current; if (map) map.zoomIn(); }} onZoomOut={() => { const map = mapRef.current; if (map) map.zoomOut(); }} />}
       {ready && <RoadRouteStatus loading={road.loading} error={road.error} warnings={road.warnings} onRetry={road.retry} />}
       {ready && !preview && showLiveStatus && !rider && (
         <div className="pointer-events-none absolute bottom-3 left-3 right-20 w-auto rounded-full border bg-card/95 px-3 py-1.5 text-center text-xs font-medium shadow-sm [overflow-wrap:anywhere]">

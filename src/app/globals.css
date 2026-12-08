@@ -210,10 +210,6 @@ body:has([data-booking-service="ride"]) {
     margin: 0;
   }
 }
-.pac-container {
-  z-index: 9999 !important;
-  pointer-events: auto !important;
-}
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
@@ -276,11 +272,6 @@ body:has([data-customer-workspace]) :is([data-slot="input"], [data-slot="textare
     top: calc(var(--booking-viewport-top, 0px) + var(--connection-height)) !important;
     height: calc(var(--booking-viewport-height, 100dvh) - var(--connection-height)) !important;
     max-height: calc(var(--booking-viewport-height, 100dvh) - var(--connection-height)) !important;
-  }
-  body:has([data-booking-dialog]) .pac-container {
-    max-height: min(12rem, 30dvh);
-    overflow-y: auto;
-    overscroll-behavior: contain;
   }
   body:has([data-booking-dialog]) .pac-item {
     min-height: 3rem;

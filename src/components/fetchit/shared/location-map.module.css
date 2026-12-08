@@ -57,3 +57,14 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+.markerTooltip.markerTooltip {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.markerTooltip::before {
+  display: none;
+}
