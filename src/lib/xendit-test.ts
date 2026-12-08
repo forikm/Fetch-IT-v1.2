@@ -126,7 +126,7 @@ export async function createXenditTestSession(config: XenditConfig, expected: Ex
   if (expiresAt.getTime() - Date.now() <= 10 * 60_000) {
     throw new CustomerError("Too little time remains for this test payment. Return to Fetch-It for a new quote.", 409);
   }
-  const returnUrl = config.origin && `${config.origin}/checkout/${encodeURIComponent(expected.checkoutId)}?xendit=return`;
+  const returnUrl = config.origin && `${config.origin}/checkout/${encodeURIComponent(expected.checkoutId)}?xendit=`;
   const data = await request(config, "/sessions", {
     reference_id: expected.checkoutId,
     customer: {
@@ -144,7 +144,7 @@ export async function createXenditTestSession(config: XenditConfig, expected: Ex
     allowed_payment_channels: [channel],
     expires_at: expiresAt.toISOString(),
     description: "Fetch-It booking test payment",
-    ...(returnUrl && { success_return_url: returnUrl, cancel_return_url: returnUrl }),
+    ...(returnUrl && { success_return_url: returnUrl + "return", cancel_return_url: returnUrl + "cancel" }),
   });
   return verifySession(data, expected);
 }
@@ -152,6 +152,19 @@ export async function createXenditTestSession(config: XenditConfig, expected: Ex
 export async function retrieveXenditTestSession(config: XenditConfig, expected: ExpectedSession, id: string) {
   if (!isXenditSessionId(id)) throw new CustomerError("Invalid Xendit test session.", 409);
   return verifySession(await request(config, `/sessions/${id}`), expected, id);
+}
+
+export async function cancelXenditTestSession(config: XenditConfig, expected: ExpectedSession, id: string) {
+  if (!isXenditSessionId(id)) throw new CustomerError("Invalid Xendit test session.", 409);
+  let session: XenditTestSession;
+  try {
+    session = verifySession(await request(config, `/sessions/${id}/cancel`, {}), expected, id);
+  } catch {
+    // Reconcile a lost cancellation response or a payment that completed first.
+    session = await retrieveXenditTestSession(config, expected, id);
+  }
+  if (session.status === "ACTIVE") throw new CustomerError("The previous payment is still open. Try closing it again.", 409);
+  return session;
 }
 
 export function validXenditTestWebhook(header: string | null, token: string) {

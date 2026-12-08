@@ -3,8 +3,10 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DiscardDraftDialog } from "@/components/fetchit/customer/discard-draft-dialog";
+import { closeCheckout } from "@/lib/customer-checkout-client";
 
-export async function clearPaidCheckout(customerId: string, bookingType: string, draftId: string) {
+export async function clearPaidCheckout(customerId: string, bookingType: string, draftId: string, clearDetails = false) {
   // Clear only the saved request for this booking, including on a hosted checkout return.
   try {
     const storageKey = `fetchit:${customerId}:${bookingType === "RIDE" ? "ride-booking-submission" : "delivery-booking-submission"}`;
@@ -13,8 +15,53 @@ export async function clearPaidCheckout(customerId: string, bookingType: string,
     if (typeof key !== "string") return;
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([customerId, key])));
     const id = `booking_${Array.from(new Uint8Array(digest), value => value.toString(16).padStart(2, "0")).join("")}`;
-    if (id === draftId && localStorage.getItem(storageKey) === saved) localStorage.removeItem(storageKey);
+    if (id !== draftId || localStorage.getItem(storageKey) !== saved) return;
+    localStorage.removeItem(storageKey);
+    if (clearDetails) {
+      const keys = bookingType === "RIDE"
+        ? ["ride-booking-draft", "ride-booking-voucher", "ride-payment-method"]
+        : ["delivery-draft", "delivery-booking-voucher", "delivery-payment-method"];
+      for (const key of keys) localStorage.removeItem(`fetchit:${customerId}:${key}`);
+    }
+    window.dispatchEvent(new Event("fetchit-customer-data"));
   } catch { /* Local storage cannot change the committed payment result. */ }
+}
+
+export function CheckoutDraftActions({ checkoutId, customerId, draftId, bookingType }: {
+  checkoutId: string; customerId: string; draftId: string; bookingType: string;
+}) {
+  const running = useRef(false);
+  const [discard, setDiscard] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function close(removeDetails: boolean) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      const { bookingId } = await closeCheckout(checkoutId);
+      await clearPaidCheckout(customerId, bookingType, draftId, removeDetails || !!bookingId);
+      const service = bookingType === "RIDE" ? "ride" : "delivery";
+      const destination = bookingId
+        ? `/?paymentBooking=${encodeURIComponent(bookingId)}&type=${bookingType}`
+        : removeDetails ? "/" : `/?action=book&service=${service}&review=payment`;
+      window.location.replace(destination);
+    } catch (failure) {
+      setError(failure instanceof Error && !["TypeError", "TimeoutError"].includes(failure.name)
+        ? failure.message : "Couldn’t close the previous checkout. Try again.");
+      running.current = false;
+      setBusy(false);
+    }
+  }
+  return <div className="space-y-2 border-t pt-4" aria-busy={busy}>
+    <Button type="button" variant="outline" className="min-h-12 w-full" disabled={busy} onClick={() => void close(false)}>
+      {busy && !discard ? "Closing checkout…" : "Change payment method"}
+    </Button>
+    {!discard && error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+    <Button type="button" variant="ghost" className="min-h-12 w-full text-destructive" disabled={busy} onClick={() => { setError(""); setDiscard(true); }}>Discard draft</Button>
+    <DiscardDraftDialog open={discard} onOpenChange={open => { setError(""); setDiscard(open); }} onDiscard={() => void close(true)} busy={busy} error={error} />
+  </div>;
 }
 
 export function DemoCheckoutControls({ checkoutId, amount, customerId, draftId, bookingType, retryOnly = false }: { checkoutId: string; amount: string; customerId: string; draftId: string | null; bookingType: string; retryOnly?: boolean }) {

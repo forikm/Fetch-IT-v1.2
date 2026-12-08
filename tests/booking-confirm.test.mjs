@@ -12,11 +12,11 @@ const source = fs.readFileSync(new URL("../src/components/fetchit/customer/custo
 const ast = ts.createSourceFile("dashboard.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 const handlers = [];
 function visit(node) {
-  if (ts.isFunctionDeclaration(node) && ["handleConfirmBooking", "handleCheckBooking", "completeSubmission"].includes(node.name?.text)) handlers.push(node.getText(ast));
+  if (ts.isFunctionDeclaration(node) && ["handleConfirmBooking", "handleCheckBooking", "completeSubmission", "discardSavedDraft"].includes(node.name?.text)) handlers.push(node.getText(ast));
   ts.forEachChild(node, visit);
 }
 visit(ast);
-assert.equal(handlers.length, 3);
+assert.equal(handlers.length, 4);
 const compiled = ts.transpileModule(handlers.join("\n"), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 
 function fixture(fetch, pending = null) {
@@ -27,10 +27,17 @@ function fixture(fetch, pending = null) {
     bookingType: "DELIVERY", isRide: false, passengers: "1", pickupLat: "14.6", pickupLng: "120.98", pickupLabel: "Pickup",
     dropoffLat: "14.62", dropoffLng: "121.01", dropoffLabel: "Destination", vehicleClass: "MOTORCYCLE",
     cargoWeightKg: "2", cargoNotes: "", scheduledAt: "", estimate: {}, estimatedKey: "current", fareKey: "current", canEstimate: () => true,
-    paymentMethod: "CASH", pickupScheduleIso,
+    paymentMethod: "CASH", pendingOnline: false, pickupScheduleIso, selectedReward: null,
+    checkoutIdFromUrl: url => /^\/checkout\/([a-zA-Z0-9_-]+)$/.exec(url ?? "")?.[1],
+    paymentSelect: { current: null }, window: { requestAnimationFrame: handler => handler() },
     emptyDraft: { empty: true }, fetch, customerResponse, created: [], error: null, cleared: false,
   };
   context.setError = value => { context.error = value; };
+  context.setDiscardError = value => { context.discardError = value; };
+  context.setDiscardOpen = value => { context.discardOpen = value; };
+  context.setRewardSelection = value => { context.selectedReward = value; };
+  context.setPaymentMethod = value => { context.paymentMethod = value; };
+  context.onCancel = () => { context.closed = true; };
   context.setSubmitting = value => { context.submitting = value; };
   context.setAttemptCheck = value => { context.attemptCheck = value; };
   context.setPendingSubmission = value => { context.pendingSubmission = value; };
@@ -156,6 +163,72 @@ test("each simulated method opens checkout and retains its draft until payment c
       assert.equal(app.cleared, false);
       assert(app.pendingSubmission?.key);
     }
+  }
+});
+
+test("changing payment preserves the route and starts a fresh checkout using the selected channel", async () => {
+  const pending = { key: "previous-attempt", body: '{"paymentMethod":"DEMO_GCASH"}' };
+  let posted;
+  const app = fixture(async (url, options) => {
+    if (url.endsWith("/status")) {
+      assert.equal(options.headers["Idempotency-Key"], pending.key);
+      return Response.json({ checkoutUrl: "/checkout/gcash_checkout" });
+    }
+    posted = options;
+    return Response.json({ checkoutUrl: "/checkout/card_checkout" });
+  }, pending);
+  app.closeCheckout = async id => {
+    assert.equal(id, "gcash_checkout");
+    assert.equal(app.pendingSubmission, pending);
+    return { bookingId: null };
+  };
+  let destination;
+  app.window.location = { assign(url) { destination = url; } };
+  await app.handleCheckBooking("edit");
+  assert.equal(app.pendingSubmission, null);
+  assert.equal(app.cleared, false);
+  app.paymentMethod = "DEMO_BANK";
+  await app.handleConfirmBooking();
+  assert.notEqual(posted.headers["Idempotency-Key"], pending.key);
+  assert.equal(JSON.parse(posted.body).paymentMethod, "DEMO_BANK");
+  assert.equal(destination, "/checkout/card_checkout");
+});
+
+test("discard clears a local draft or a confirmed closed checkout and preserves an uncertain booking", async () => {
+  const local = fixture(() => { throw new Error("Local draft should not fetch"); });
+  local.connected = false;
+  await local.handleCheckBooking("discard");
+  assert.equal(local.cleared, true);
+  assert.equal(local.closed, true);
+  const pending = { key: "previous-attempt", body: "{}" };
+  const checkout = fixture(async () => Response.json({ checkoutUrl: "/checkout/previous" }), pending);
+  checkout.closeCheckout = async () => { throw new Error("Provider unavailable"); };
+  await checkout.handleCheckBooking("discard");
+  assert.equal(checkout.pendingSubmission, pending);
+  assert.equal(checkout.cleared, false);
+  assert.equal(checkout.discardError, "Provider unavailable");
+  checkout.closeCheckout = async () => ({ bookingId: null });
+  await checkout.handleCheckBooking("discard");
+  assert.equal(checkout.pendingSubmission, null);
+  assert.equal(checkout.cleared, true);
+  assert.equal(checkout.closed, true);
+  const uncertain = fixture(async () => Response.json({ pending: true }), pending);
+  await uncertain.handleCheckBooking("discard");
+  assert.equal(uncertain.pendingSubmission, pending);
+  assert.equal(uncertain.cleared, false);
+  assert.match(uncertain.discardError, /status is still unknown/);
+});
+
+test("a completed payment takes precedence over changing or discarding the draft", async () => {
+  const pending = { key: "previous-attempt", body: "{}" };
+  for (const action of ["edit", "discard"]) {
+    const checkout = fixture(async () => Response.json({ checkoutUrl: "/checkout/previous" }), pending);
+    checkout.closeCheckout = async () => ({ bookingId: "paid" });
+    let destination;
+    checkout.window.location = { replace(url) { destination = url; } };
+    await checkout.handleCheckBooking(action);
+    assert.equal(destination, "/?paymentBooking=paid&type=DELIVERY");
+    assert.equal(checkout.closed, undefined);
   }
 });
 

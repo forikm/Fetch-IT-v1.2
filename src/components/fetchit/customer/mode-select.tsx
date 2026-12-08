@@ -62,15 +62,9 @@ export function ModeSelect() {
   const activeBookings = bookings.length > 0 || !!error;
 
   return <CustomerAppShell selected="home" title="Home">
-    <div className="space-y-6 sm:pb-16">
-      <section aria-labelledby={activeBookings ? "active-heading" : undefined} aria-label={activeBookings ? undefined : "Support"} className={activeBookings ? "space-y-3" : "flex justify-end sm:hidden"}>
-        <div className="flex w-full items-center justify-between gap-3">
-          {activeBookings && <h2 id="active-heading" className="text-lg font-semibold">Track a booking</h2>}
-          <Button asChild size="icon" className="ml-auto size-12 shrink-0 rounded-full sm:hidden">
-            {supportLink}
-          </Button>
-        </div>
-        {activeBookings && <>
+    <div className="space-y-6 pb-16">
+      {activeBookings && <section aria-labelledby="active-heading" className="space-y-3">
+          <h2 id="active-heading" className="text-lg font-semibold">Track a booking</h2>
           {(savedAt || offline || !online) && <p role="status" className="text-sm text-muted-foreground">{savedAt ? "Saved · updated " + new Date(savedAt).toLocaleString() : "Updates paused"} · {online && !offline ? "Checking for updates…" : "Reconnect for current status."}</p>}
           {loading ? <div role="status" className="animate-pulse rounded-2xl border bg-muted p-5 motion-reduce:animate-none">Loading bookings…</div> : error ? <RequestError message={error} onRetry={() => void load()} /> : bookings.slice(0, 3).map(booking => <button key={booking.id} type="button" data-service-kind={booking.type} onClick={() => useAppStore.getState().openBookingSummary(booking.id, booking.type === "RIDE" ? "ride" : "delivery", "tracking")} className={motionStyles.action + " flex w-full min-w-0 items-center gap-3 service-surface rounded-2xl border p-4 text-left focus-visible:outline-2 focus-visible:outline-ring"}>
             {booking.type === "RIDE" ? <Car aria-hidden="true" className="service-ink size-6 shrink-0" /> : <Package aria-hidden="true" className="service-ink size-6 shrink-0" />}
@@ -81,11 +75,10 @@ export function ModeSelect() {
             </span>
             <ArrowRight data-customer-action-arrow aria-hidden="true" className="service-ink size-5 shrink-0" />
           </button>)}
-        </>}
-      </section>
+      </section>}
       <CustomerHome />
     </div>
-    <Button asChild size="icon" data-customer-fixed className="fixed right-[calc(1.5rem+env(safe-area-inset-right))] bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-20 hidden size-14 rounded-full border border-primary/20 shadow-lg motion-reduce:transition-none sm:inline-flex">
+    <Button asChild size="icon" data-customer-fixed className="fixed right-[calc(1rem+env(safe-area-inset-right))] bottom-[calc(5.25rem+env(safe-area-inset-bottom))] z-20 size-12 rounded-full border border-primary/20 shadow-lg motion-reduce:transition-none sm:right-[calc(1.5rem+env(safe-area-inset-right))] sm:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] sm:size-14">
       {supportLink}
     </Button>
     {ratingBooking && <BookingActions key={"home-rating:" + ratingBooking.id} booking={ratingBooking} completionReminder onDismissReminder={dismissRating} readOnly={!online || offlineAccess || !!savedAt} />}

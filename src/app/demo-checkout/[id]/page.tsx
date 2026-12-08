@@ -4,7 +4,7 @@ import { CheckCircle2, LockKeyhole, Wallet } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireCustomer, CustomerError } from "@/lib/customer-access";
 import { PAYMENT_METHOD_LABEL, type PaymentMethod } from "@/lib/payment-policy";
-import { DemoCheckoutControls } from "./checkout-controls";
+import { CheckoutDraftActions, DemoCheckoutControls } from "./checkout-controls";
 import { HostedCheckoutControls } from "./hosted-checkout-controls";
 export const dynamic = "force-dynamic";
 type Order = { type: string; paymentMethod: PaymentMethod; totalFare: number | string; pickupLabel: string; dropoffLabel: string };
@@ -25,7 +25,8 @@ export default async function CheckoutPage({ params, searchParams }: {
   if (!order) notFound();
   const amount = Number(order.totalFare).toFixed(2);
   const xendit = checkout.xenditTestSession;
-  const returned = !!xendit && (await searchParams).xendit === "return";
+  const returnState = (await searchParams).xendit;
+  const returned = !!xendit && (returnState === "return" || returnState === "cancel");
   const expired = !!checkout.draft && checkout.draft.expiresAt <= new Date();
   const paid = checkout.status === "SUCCEEDED";
   const active = checkout.status === "PENDING" && !expired && (checkout.draft ? !booking : !!booking && ["PENDING", "MATCHED", "ACCEPTED"].includes(booking.status) && !["PAID", "REFUNDED"].includes(booking.paymentStatus));
@@ -43,6 +44,7 @@ export default async function CheckoutPage({ params, searchParams }: {
         {!paid && !expired && checkout.draft && <DemoCheckoutControls checkoutId={checkout.id} amount={amount} customerId={session.uid} draftId={checkout.draftId} bookingType={order.type} retryOnly />}
         <Link href={returnUrl} className="block rounded-xl bg-primary px-4 py-3 text-center text-sm font-semibold text-primary-foreground">{booking ? "View booking" : "Return to Fetch-It"}</Link>
       </>}
+      {checkout.draftId && !booking && <CheckoutDraftActions checkoutId={checkout.id} customerId={session.uid} draftId={checkout.draftId} bookingType={order.type} />}
       {active && <Link href="/" className="block text-center text-sm text-muted-foreground underline">Back to Fetch-It</Link>}
     </div>
   </section></main>;

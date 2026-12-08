@@ -24,13 +24,16 @@ async function readAttempt(customerId: string, id: string) {
     select: {
       expiresAt: true,
       booking: { include: bookingAttemptInclude },
-      checkouts: { where: { status: "PENDING" }, orderBy: { createdAt: "desc" }, take: 1, select: { id: true } },
+      checkouts: { orderBy: [{ status: "asc" }, { createdAt: "desc" }], take: 1, select: { id: true, status: true, xenditTestSession: { select: { sessionId: true } } } },
     },
   });
   // Payment can finish between reading the booking and reading the checkout.
   if (draft?.booking) return privateResult({ booking: omitTicket(bookingView(draft.booking)) });
-  if (draft && draft.expiresAt <= new Date()) return privateResult({ expired: true });
   const checkout = draft?.checkouts[0];
+  // A provider session can complete before expiry while its webhook is still pending.
+  if (draft && draft.expiresAt <= new Date() && !(checkout?.status === "PENDING" && checkout.xenditTestSession?.sessionId)) {
+    return privateResult({ expired: true });
+  }
   return privateResult(checkout ? { checkoutUrl: `/checkout/${checkout.id}` } : { pending: true });
 }
 

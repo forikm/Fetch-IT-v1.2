@@ -11,7 +11,7 @@ import { generateRefCode } from "./fare";
 import { isDemoPayment } from "./payment-policy";
 import { bookingServiceAreaError } from "./service-area";
 import { requireCompletedBookingRatings } from "./booking-rating";
-import { createXenditTestSession, retrieveXenditTestSession, xenditTestConfig, xenditTestEnabled, type XenditTestSession } from "./xendit-test";
+import { cancelXenditTestSession, createXenditTestSession, retrieveXenditTestSession, xenditTestConfig, xenditTestEnabled, type XenditTestSession } from "./xendit-test";
 
 type Actor = { uid: string; name: string; role: string };
 type BookingInput = Omit<Prisma.BookingUncheckedCreateInput, "refCode" | "ticketId">;
@@ -139,7 +139,9 @@ export async function handleXenditCheckout(db: PrismaClient, checkoutId: string,
       const current = await tx.demoCheckout.findUniqueOrThrow({ where: { id: checkoutId }, include: { xenditTestSession: true } });
       if (current.status !== "PENDING") return { status: current.status };
       if (current.xenditTestSession?.sessionId) return { sessionId: current.xenditTestSession.sessionId };
-      const expiresAt = order.scheduledAt && new Date(order.scheduledAt) < draft.expiresAt ? new Date(order.scheduledAt) : draft.expiresAt;
+      const currentDraft = await tx.checkoutDraft.findUniqueOrThrow({ where: { id: draft.id } });
+      if (currentDraft.bookingId || currentDraft.expiresAt <= new Date()) return { status: "CANCELLED" as const };
+      const expiresAt = order.scheduledAt && new Date(order.scheduledAt) < currentDraft.expiresAt ? new Date(order.scheduledAt) : currentDraft.expiresAt;
       const session = await createXenditTestSession(config, expected, String(order.paymentMethod), expiresAt);
       await tx.xenditTestSession.update({ where: { checkoutId }, data: { sessionId: session.id } });
       return { sessionId: session.id, session };
@@ -167,6 +169,43 @@ export async function handleXenditWebhook(db: PrismaClient, sessionId: string) {
   if (!saved || saved.checkout.status !== "PENDING" || !customer || customer.role !== "CUSTOMER" || customer.isBanned) return;
   const result = await handleXenditCheckout(db, saved.checkoutId, { uid: customer.id, name: customer.name, role: customer.role }, "check");
   return result.status;
+}
+
+/** Seal the checkout draft before the client can submit with another payment method. */
+export async function closeOnlineCheckout(db: PrismaClient, checkoutId: string, actor: Actor) {
+  if (actor.role !== "CUSTOMER") throw new PaymentError("Checkout not found.", 404);
+  const result = await db.$transaction(async tx => {
+    const attempt = await tx.demoCheckout.findUnique({ where: { id: checkoutId }, select: { draftId: true } });
+    if (!attempt?.draftId) throw new PaymentError("Checkout not found.", 404);
+    await tx.$queryRaw`SELECT "id" FROM "CheckoutDraft" WHERE "id" = ${attempt.draftId} FOR UPDATE`;
+    const draft = await tx.checkoutDraft.findUniqueOrThrow({ where: { id: attempt.draftId } });
+    if (draft.customerId !== actor.uid) throw new PaymentError("Checkout not found.", 404);
+    if (draft.bookingId) return { bookingId: draft.bookingId };
+    const pending = await tx.demoCheckout.findMany({
+      where: { draftId: draft.id, status: "PENDING" }, include: { xenditTestSession: true },
+    });
+    for (const checkout of pending) {
+      const sessionId = checkout.xenditTestSession?.sessionId;
+      if (sessionId) {
+        const config = xenditTestConfig();
+        if (!config) throw new PaymentError("Couldn’t verify the previous test payment. Try again later.", 503);
+        const order = draft.bookingData as unknown as BookingInput;
+        const session = await cancelXenditTestSession(config, { checkoutId: checkout.id, fare: order.totalFare }, sessionId);
+        if (session.status === "COMPLETED") return { settled: { checkoutId: checkout.id, session } };
+      }
+      await tx.demoCheckout.update({ where: { id: checkout.id }, data: { status: "CANCELLED", resolvedAt: new Date() } });
+    }
+    const now = new Date();
+    if (draft.expiresAt > now) await tx.checkoutDraft.update({ where: { id: draft.id }, data: { expiresAt: now } });
+    return {};
+  }, { maxWait: 10000, timeout: 25000 });
+  if (result.settled) {
+    const { checkoutId, session } = result.settled;
+    const booking = await settleOnlineCheckout(db, checkoutId, actor, "SUCCEEDED", session);
+    if (!booking) throw new PaymentError("Check the previous payment again before changing methods.", 409);
+    return { bookingId: booking.id };
+  }
+  return { bookingId: result.bookingId ?? null };
 }
 
 export async function retryOnlineCheckout(db: PrismaClient, checkoutId: string, actor: Actor) {

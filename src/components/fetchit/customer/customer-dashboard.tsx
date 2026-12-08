@@ -37,6 +37,9 @@ import { useOnlineStatus } from "@/hooks/use-online-status";
 import { readCustomerBooking } from "@/lib/offline-bookings";
 import { readSnapshot, saveSnapshot } from "@/lib/offline-data";
 import { customerResponse, CustomerRequestError } from "@/lib/customer-request";
+import { closeCheckout, checkoutIdFromUrl } from "@/lib/customer-checkout-client";
+import { isDemoPayment } from "@/lib/payment-policy";
+import { DiscardDraftDialog } from "./discard-draft-dialog";
 import type { FareBreakdown } from "@/lib/fare";
 import { useServiceArea } from "@/hooks/use-service-area";
 import { FetchItLoader } from "@/components/fetchit/shared/loading";
@@ -555,6 +558,16 @@ function BookingForm({
   const [attemptCheck, setAttemptCheck] = useState<AttemptCheck | null>(null);
   const attemptStatus = attemptCheck?.key === pendingSubmission?.key ? attemptCheck?.status : undefined;
   const needsStatusCheck = !!pendingSubmission && attemptStatus !== "missing";
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [discardError, setDiscardError] = useState<string | null>(null);
+  const paymentSelect = useRef<HTMLSelectElement>(null);
+  const pendingPaymentMethod = useMemo(() => {
+    try {
+      const method = JSON.parse(pendingSubmission?.body ?? "null")?.paymentMethod;
+      return typeof method === "string" ? method : undefined;
+    } catch { return undefined; }
+  }, [pendingSubmission]);
+  const pendingOnline = !!pendingPaymentMethod && isDemoPayment(pendingPaymentMethod);
   const { pickupLabel, pickupLat, pickupLng, dropoffLabel, dropoffLat, dropoffLng, cargoWeightKg, cargoNotes, scheduledAt } = draft;
   // Old drafts and repeat bookings may contain vehicle classes no longer offered.
   const vehicleClass = isBookingVehicle(draft.vehicleClass) ? draft.vehicleClass : "MOTORCYCLE";
@@ -604,7 +617,18 @@ function BookingForm({
   const coverageError = area ? area.serviceAreaMessage(pickupIssue ?? null, "pickup") ?? area.serviceAreaMessage(dropoffIssue ?? null, "drop-off") : null;
 
   // Keep data entry separate from the final review and payment decision.
-  const [step, setStep] = useState<0 | 1 | 2 | 3>(() => pendingSubmission && !initialBooking ? 3 : 0);
+  const [step, setStep] = useState<0 | 1 | 2 | 3>(() => {
+    if (initialBooking) return 0;
+    const returningToPayment = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("review") === "payment";
+    return pendingSubmission || (returningToPayment && draft.pickupLabel && draft.dropoffLabel) ? 3 : 0;
+  });
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get("review") !== "payment") return;
+    url.searchParams.delete("review");
+    window.history.replaceState(window.history.state, "", url);
+    paymentSelect.current?.focus();
+  }, []);
   const cashRewards = paymentMethod === "CASH";
   const { rewards, rewardStatus, refreshRewards } = useCustomerRewards(userId, step === 3 && cashRewards && connected);
   const selectedReward = cashRewards ? rewardSelection : null;
@@ -816,7 +840,7 @@ function BookingForm({
   }, [fareRetryWaiting]);
 
   function completeSubmission(data: BookingSubmissionResult, recovered = false) {
-    if (data.checkoutUrl && /^\/checkout\/[a-zA-Z0-9_-]+$/.test(data.checkoutUrl)) {
+    if (data.checkoutUrl && checkoutIdFromUrl(data.checkoutUrl)) {
       window.location.assign(data.checkoutUrl);
       return "checkout";
     }
@@ -828,12 +852,30 @@ function BookingForm({
     return "confirmed";
   }
 
-  async function handleCheckBooking() {
+  function discardSavedDraft() {
+    setPendingSubmission(null);
+    setDraft(emptyDraft);
+    setRewardSelection(null);
+    setPaymentMethod("CASH");
+    setDiscardOpen(false);
+    onCancel();
+  }
+
+  async function handleCheckBooking(action: "resume" | "edit" | "discard" = "resume") {
     const key = pendingSubmission?.key;
-    if (!key || !connected || attemptRequest.current || submissionRunning.current) return;
+    if (attemptRequest.current || submissionRunning.current) return;
+    if (!key) {
+      if (action === "discard") discardSavedDraft();
+      return;
+    }
+    if (!connected) {
+      if (action === "discard") setDiscardError("Reconnect to check the booking before discarding this draft.");
+      return;
+    }
     const controller = new AbortController();
     attemptRequest.current = controller;
     setError(null);
+    setDiscardError(null);
     setAttemptCheck({ key, status: "checking" });
     try {
       const response = await fetch("/api/bookings/status", {
@@ -843,8 +885,29 @@ function BookingForm({
       });
       const data = await customerResponse<BookingSubmissionResult>(response, "We couldn’t check your booking. Try again.");
       if (controller.signal.aborted) return;
-      if (completeSubmission(data, true)) {
+      if (data.booking?.id || action === "resume") {
+        if (completeSubmission(data, true)) {
+          setAttemptCheck(null);
+          return;
+        }
+      }
+      const checkoutId = checkoutIdFromUrl(data.checkoutUrl);
+      if (action !== "resume" && (checkoutId || data.expired)) {
+        const closed = checkoutId ? await closeCheckout(checkoutId, AbortSignal.any([controller.signal, AbortSignal.timeout(40_000)])) : null;
+        if (controller.signal.aborted) return;
+        if (closed?.bookingId) {
+          setDraft(emptyDraft);
+          setPendingSubmission(null);
+          setRewardSelection(null);
+          window.location.replace(`/?paymentBooking=${encodeURIComponent(closed.bookingId)}&type=${bookingType}`);
+          return;
+        }
         setAttemptCheck(null);
+        if (action === "discard") discardSavedDraft();
+        else {
+          setPendingSubmission(null);
+          window.requestAnimationFrame(() => paymentSelect.current?.focus());
+        }
         return;
       }
       if (data.expired) {
@@ -853,13 +916,18 @@ function BookingForm({
         setError("The payment session expired. Review your fare to start a new checkout.");
       } else if (data.pending) {
         setAttemptCheck({ key, status: "missing" });
+        if (action === "discard") setDiscardError("Booking status is still unknown. Check again before discarding.");
+        if (action === "edit") setError("Booking status is still unknown. Check again before changing payment.");
       } else {
         throw new Error("We couldn’t check your booking. Try again.");
       }
     } catch (failure) {
       if (controller.signal.aborted) return;
       setAttemptCheck({ key, status: "unavailable" });
-      setError(failure instanceof Error && failure.message.includes("sign in again") ? failure.message : "We couldn’t check your booking. Your draft is saved. Try checking again.");
+      const message = failure instanceof Error && !["TypeError", "TimeoutError"].includes(failure.name)
+        ? failure.message : "We couldn’t check your booking. Your draft is saved.";
+      if (action === "discard") setDiscardError(message);
+      else setError(message);
     } finally {
       if (attemptRequest.current === controller) attemptRequest.current = null;
     }
@@ -881,7 +949,7 @@ function BookingForm({
     try {
       const body = JSON.stringify({
           routeQuote: estimate.routeQuote,
-          paymentMethod,
+          paymentMethod: pendingOnline ? pendingPaymentMethod : paymentMethod,
           type: bookingType,
           passengers: isRide ? Number(passengers) : undefined,
           pickup: { lat: Number(pickupLat), lng: Number(pickupLng), label: pickupLabel },
@@ -998,6 +1066,14 @@ function BookingForm({
     return <SavedPlaces place={place} onSelect={saved => selectPlace(target, saved)} />;
   }
 
+  function discardAction() {
+    if (reviewDraft || !(pickupLabel || dropoffLabel || pendingSubmission)) return null;
+    return <Button type="button" variant="ghost" className="min-h-12 justify-self-start px-2 text-destructive"
+      disabled={submitting || attemptStatus === "checking"} onClick={() => { setDiscardError(null); setDiscardOpen(true); }}>
+      Discard draft
+    </Button>;
+  }
+
   function pickerPanel(target: "pickup" | "dropoff", panel: LocationPickerPanel) {
     const isPickup = target === "pickup";
     const name = isPickup ? "pickup" : "drop-off";
@@ -1006,7 +1082,10 @@ function BookingForm({
     const title = panel.resolvingPin ? "Looking up address…" : panel.pinLabel ?? (chosen ? label : panel.mapAvailable ? "Move the map to place your pin" : `Enter a ${name} address`);
     return (
       <section className={bookingStyles.pickerSheet} aria-label={`Choose ${name}`}>
-        <h2 className={bookingStyles.sheetTitle}>Choose {name}</h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className={bookingStyles.sheetTitle}>Choose {name}</h2>
+          {isPickup && discardAction()}
+        </div>
         <details className={bookingStyles.addressDetails}>
           <summary className={bookingStyles.addressSummary}>
             <span className={bookingStyles.addressIcon} aria-hidden="true">{isPickup ? <MapPin /> : <Flag />}</span>
@@ -1052,10 +1131,12 @@ function BookingForm({
   function paymentOptions() {
     return <div className="space-y-1.5">
       <Label htmlFor="payment-method">Payment method</Label>
-      <select id="payment-method" className="min-h-12 w-full rounded-lg border border-input bg-background px-3 text-base" value={paymentMethod} disabled={submitting || attemptStatus === "checking"} onChange={event => setPaymentMethod(event.target.value)}>
+      <select id="payment-method" ref={paymentSelect} className="min-h-12 w-full rounded-lg border border-input bg-background px-3 text-base" value={pendingOnline ? pendingPaymentMethod : paymentMethod} disabled={submitting || attemptStatus === "checking" || pendingOnline || needsStatusCheck} onChange={event => setPaymentMethod(event.target.value)}>
         <option value="CASH">{isRide ? "Cash — pay your driver" : "Cash — pay at drop-off"}</option><option value="DEMO_GCASH">GCash (test mode)</option><option value="DEMO_MAYA">Maya (test mode)</option><option value="DEMO_BANK">Card (test mode)</option>
       </select>
-      {paymentMethod !== "CASH" && <p className="text-sm text-muted-foreground">Test payment. No money is charged.</p>}
+      {pendingOnline
+        ? <Button type="button" variant="outline" className="min-h-12" disabled={!connected || attemptStatus === "checking"} onClick={() => void handleCheckBooking("edit")}>Change payment method</Button>
+        : paymentMethod !== "CASH" && <p className="text-sm text-muted-foreground">Test payment. No money is charged.</p>}
     </div>;
   }
 
@@ -1130,6 +1211,7 @@ function BookingForm({
       {step === 0 && (
         <div className={mobileBooking ? bookingStyles.locationStep : "space-y-3"}>
           {!mobileBooking && locationFields("pickup")}
+          {!mobileBooking && discardAction()}
           {!mobileBooking && connected && <Button type="button" variant="outline" className="w-full" onClick={() => setPinPicker("pickup")}><MapPin />Choose on map</Button>}
           {mobileBooking && (connected ? <LocationMap
             restrictToServiceArea
@@ -1292,6 +1374,7 @@ function BookingForm({
 
           {estimate && <BookingFareBreakdown estimate={estimate} bookingType={bookingType} pricedPassengers={isRide && vehicleClass === "TRICYCLE" ? Number(passengers) : 1} />}
           {mobileBooking && routeSummary()}
+          {discardAction()}
 
         </div>
       )}
@@ -1339,13 +1422,14 @@ function BookingForm({
         ) : (
           <Button type="button" className={cn("min-h-14 min-w-0 px-3 text-base", mobileBooking && bookingStyles.primaryAction)} onClick={handleConfirmBooking} disabled={!connected || submitting || estimating || !estimate || estimatedKey !== fareKey || !canEstimate()} aria-describedby={connected ? undefined : "booking-reconnect-hint"}>
             {submitting ? <FetchItLoader className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
-            {submitting ? "Submitting…" : paymentMethod === "CASH" ? "Confirm booking" : "Continue to payment"}
+            {submitting ? "Submitting…" : (pendingOnline ? pendingPaymentMethod : paymentMethod) === "CASH" ? "Confirm booking" : "Continue to payment"}
           </Button>
         )}
       </DialogFooter>
       </div>}
       </>
       )}
+      <DiscardDraftDialog open={discardOpen} onOpenChange={setDiscardOpen} onDiscard={() => void handleCheckBooking("discard")} busy={discardOpen && attemptStatus === "checking"} error={discardError} />
     </form>
   );
 }
