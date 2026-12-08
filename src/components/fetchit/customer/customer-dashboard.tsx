@@ -1094,27 +1094,29 @@ function BookingForm({
     const title = panel.resolvingPin ? "Looking up address…" : panel.pinLabel ?? (chosen ? label : panel.mapAvailable ? "Move the map to drop a pin" : `Enter a ${name} address`);
     return (
       <section key={target} className={bookingStyles.pickerSheet} aria-label={`Choose ${name}`}>
-        <div className="flex items-center justify-between gap-2">
-          <h2 className={bookingStyles.sheetTitle}>Choose {name}</h2>
-          {isPickup && discardAction()}
-        </div>
-        <details className={bookingStyles.addressDetails}>
-          <summary className={bookingStyles.addressSummary}>
-            <span className={bookingStyles.addressIcon} aria-hidden="true">{isPickup ? <MapPin /> : <Flag />}</span>
-            <span className={bookingStyles.addressText}>
-              <strong aria-live="polite">{title}</strong>
-              <span>{chosen || panel.pinLabel ? "Search or use a saved place" : "Pangasinan · Search addresses"}</span>
-            </span>
-            <ChevronDown className={bookingStyles.addressChevron} aria-hidden="true" />
-          </summary>
-          <div className="space-y-3 pt-3">
-            {isPickup && !reviewDraft && resumingDraft && connected && <p role="status" className="text-sm text-muted-foreground">Draft restored.</p>}
-            {locationFields(target)}
-            {chosen && panel.confirmButton && <Button type="button" className="w-full" variant="outline" onClick={() => advanceLocation(target)}>Use selected address</Button>}
+        <div className={bookingStyles.pickerBody}>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className={bookingStyles.sheetTitle}>Choose {name}</h2>
+            {isPickup && discardAction()}
           </div>
-        </details>
-        {savedPlacesFor(target)}
-        {panel.coverageWarning && <p role="status" className="text-sm text-destructive">{panel.coverageWarning}</p>}
+          <details className={bookingStyles.addressDetails}>
+            <summary className={bookingStyles.addressSummary}>
+              <span className={bookingStyles.addressIcon} aria-hidden="true">{isPickup ? <MapPin /> : <Flag />}</span>
+              <span className={bookingStyles.addressText}>
+                <strong aria-live="polite">{title}</strong>
+                <span>{chosen || panel.pinLabel ? "Search or use a saved place" : "Pangasinan · Search addresses"}</span>
+              </span>
+              <ChevronDown className={bookingStyles.addressChevron} aria-hidden="true" />
+            </summary>
+            <div className="space-y-3 pt-3">
+              {isPickup && !reviewDraft && resumingDraft && connected && <p role="status" className="text-sm text-muted-foreground">Draft restored.</p>}
+              {locationFields(target)}
+              {chosen && panel.confirmButton && <Button type="button" className="w-full" variant="outline" onClick={() => advanceLocation(target)}>Use selected address</Button>}
+            </div>
+          </details>
+          {savedPlacesFor(target)}
+          {panel.coverageWarning && <p role="status" className="text-sm text-destructive">{panel.coverageWarning}</p>}
+        </div>
         {panel.confirmButton ?? (
           <Button type="button" className={bookingStyles.primaryAction} disabled={!chosen} onClick={() => advanceLocation(target)}>
             {reviewDraft ? "Save changes" : isPickup ? "Next: drop-off" : "Next: details"}

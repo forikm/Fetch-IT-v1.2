@@ -164,3 +164,18 @@ test("route preview keeps zoom enabled and preserves the view when directions ar
   await map.render({ pickupReference: pickup });
   assert.deepEqual([...map.attributions], ["OpenStreetMap"]);
 });
+
+test("late directions leave the preview camera and endpoint markers in place", async () => {
+  const map = createFixture();
+  const routePreview = { pickup, dropoff };
+  await map.mount({ routePreview });
+  assert.equal(map.calls.filter(call => call.type === "fit").length, 1);
+  assert.equal(map.calls.filter(call => call.type === "marker").length, 2);
+
+  const detour = { lat: 16.045, lng: 120.245 };
+  await map.render({ routePreview, roadPath: [pickup, detour, dropoff] });
+  assert.equal(map.calls.filter(call => call.type === "fit").length, 1);
+  assert.equal(map.calls.filter(call => call.type === "marker").length, 2);
+  assert.equal(map.calls.some(call => call.type === "removed"), false);
+  assert.equal([...map.attributions].filter(label => label.includes("openrouteservice.org")).length, 1);
+});

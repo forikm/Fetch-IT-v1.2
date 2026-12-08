@@ -201,11 +201,23 @@
 
   .pickerSheet {
     display: grid;
-    flex: 0 1 auto;
+    flex: 0 0 clamp(10rem, 46%, 15rem);
     max-height: 55%;
+    grid-template-rows: minmax(0, 1fr) auto;
     gap: 0.75rem;
     margin-top: auto;
+    overflow: hidden;
     padding-bottom: max(1.125rem, env(safe-area-inset-bottom));
+  }
+
+  .pickerBody {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .pickerBody > * + * {
+    margin-top: 0.75rem;
   }
 
   .sheetTitle {

@@ -314,33 +314,44 @@ export function LocationMap({
         return addEndpointMarker(L, map, position, title, color)
           .bindTooltip(label, { permanent: true, direction: "top", offset: [0, -12], className: styles.markerTooltip });
       });
-      const shouldAnimate = !window.matchMedia(REDUCED_MOTION_QUERY).matches;
-      const routeLine = roadPath && roadPath.length >= 2
-        ? L.polyline(roadPath, {
-          color: routeColor,
-          opacity: 0.95,
-          weight: 5,
-          interactive: false,
-          className: shouldAnimate ? styles.routeReveal : undefined,
-        }).addTo(map)
-        : null;
-      routeLine?.getElement()?.setAttribute("pathLength", "1");
-
-      if (routeLine) map.attributionControl.addAttribution(ROUTE_ATTRIBUTION);
       if (!adjustedPreview.current) {
-        map.invalidateSize({ pan: false });
-        const bounds = L.latLngBounds([pickup, dropoff, ...(roadPath ?? [])]);
+        map.invalidateSize();
+        const bounds = L.latLngBounds([pickup, dropoff]);
         const padding = L.point(Math.min(84, container.clientWidth / 5), Math.min(48, container.clientHeight / 5));
-        map.fitBounds(bounds, { padding, maxZoom: 15, animate: false });
+        map.fitBounds(bounds, { padding, maxZoom: 15, animate: !window.matchMedia(REDUCED_MOTION_QUERY).matches });
       }
+      cleanup = () => { markers.forEach(marker => marker.remove()); };
+    }).catch(() => { if (!cancelled) setFailed(true); });
+    return () => { cancelled = true; cleanup?.(); };
+  }, [ready, pickupLat, pickupLng, pickupLabel, dropoffLat, dropoffLng, dropoffLabel, pinColor]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !previewing || !roadPath || roadPath.length < 2) return;
+
+    let cancelled = false;
+    let cleanup: (() => void) | undefined;
+    void loadLeaflet().then(L => {
+      if (cancelled) return;
+      const shouldAnimate = !window.matchMedia(REDUCED_MOTION_QUERY).matches;
+      // Directions may arrive after the preview is already visible. Add the
+      // line without resetting the camera, endpoint markers, or loaded tiles.
+      const routeLine = L.polyline(roadPath, {
+        color: routeColor,
+        opacity: 0.95,
+        weight: 5,
+        interactive: false,
+        className: shouldAnimate ? styles.routeReveal : undefined,
+      }).addTo(map);
+      routeLine.getElement()?.setAttribute("pathLength", "1");
+      map.attributionControl.addAttribution(ROUTE_ATTRIBUTION);
       cleanup = () => {
-        if (routeLine) map.attributionControl.removeAttribution(ROUTE_ATTRIBUTION);
-        routeLine?.remove();
-        markers.forEach(marker => marker.remove());
+        map.attributionControl.removeAttribution(ROUTE_ATTRIBUTION);
+        routeLine.remove();
       };
     }).catch(() => { if (!cancelled) setFailed(true); });
     return () => { cancelled = true; cleanup?.(); };
-  }, [ready, pickupLat, pickupLng, pickupLabel, dropoffLat, dropoffLng, dropoffLabel, pinColor, roadPath, routeColor]);
+  }, [ready, previewing, roadPath, routeColor]);
 
   function recenter() {
     const map = mapRef.current;
