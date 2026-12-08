@@ -9,6 +9,20 @@
   z-index: 1;
 }
 
+.mapCanvas :global(.leaflet-control-attribution) {
+  max-inline-size: 100%;
+  font-size: 0.625rem;
+  line-height: 1.4;
+}
+
+@media (pointer: coarse) {
+  .mapCanvas :global(.leaflet-control-zoom a) {
+    width: 2.75rem;
+    height: 2.75rem;
+    line-height: 2.75rem;
+  }
+}
+
 .mapCanvas {
   z-index: 0;
 }

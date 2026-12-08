@@ -151,6 +151,10 @@
     flex-direction: column;
   }
 
+  .routeMapFrame {
+    min-height: min(12rem, 55%);
+  }
+
   .mapViewport {
     min-height: 0;
     flex: 1 1 0;
@@ -165,7 +169,7 @@
     z-index: 1;
     min-width: 0;
     min-height: 0;
-    padding: 1.25rem 1rem 1rem;
+    padding: 1rem 1rem 0.875rem;
     overflow: auto;
     overscroll-behavior: contain;
     border-radius: 1.375rem 1.375rem 0 0;
@@ -186,7 +190,7 @@
   .pickerSheet::before,
   .tripSheet::before {
     position: absolute;
-    inset: 0.55rem auto auto 50%;
+    inset: 0.38rem auto auto 50%;
     width: 2.125rem;
     height: 0.1875rem;
     border-radius: 0.1875rem;
@@ -286,8 +290,8 @@
     padding-bottom: 0.8125rem;
   }
 
-  .stage:has(.mapViewport) .tripSheet {
-    max-height: 54%;
+  .stage:has(.routeMapFrame) .tripSheet {
+    max-height: 46%;
     flex: 0 1 auto;
   }
 

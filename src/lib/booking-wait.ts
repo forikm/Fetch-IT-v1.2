@@ -71,7 +71,7 @@ export function bookingWaitFeedback(booking: WaitingBooking, now: number) {
     message: "We’re still looking near your pickup.", wait, deadline,
   } : {
     kind: "waiting", title: "Finding a " + person,
-    message: "We’ll update you as soon as there’s a match.", wait, deadline,
+    message: null, wait, deadline,
   };
 }
 

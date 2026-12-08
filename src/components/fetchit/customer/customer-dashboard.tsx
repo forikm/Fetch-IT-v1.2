@@ -429,7 +429,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
                 key={b.id}
                 booking={b}
                 readOnly={!online || offlineAccess || !!savedAt}
-                onTrack={() => setTrackingBooking(b)}
+                onTrack={() => { if (isAwaitingAcceptance(b.status)) setSummaryBooking(b); else setTrackingBooking(b); }}
                 onUpdated={update => applyBookingUpdate(b.id, update)}
                 updatesPaused={offline || !!loadError}
                 onRefresh={load}
@@ -1010,8 +1010,9 @@ function BookingForm({
   const dropoffChosen = !!area && !dropoffIssue && !!dropoffLabel && (!connected || !!(dropoffLat && dropoffLng));
   const stepLabels = ["Pickup", "Drop-off", "Details", "Review"];
   const mapIsPickup = mapTarget === "pickup";
-  const routePreview = connected && step >= 2 && pickupChosen && dropoffChosen ? {
-    pickup: { lat: Number(pickupLat), lng: Number(pickupLng), label: pickupLabel },
+  const pickupPoint = pickupChosen && connected ? { lat: Number(pickupLat), lng: Number(pickupLng), label: pickupLabel } : undefined;
+  const routePreview = step >= 2 && pickupPoint && dropoffChosen ? {
+    pickup: pickupPoint,
     dropoff: { lat: Number(dropoffLat), lng: Number(dropoffLng), label: dropoffLabel },
   } : undefined;
   const roadPath = roadRoute?.key === geometryKey ? roadRoute.path : undefined;
@@ -1145,12 +1146,24 @@ function BookingForm({
     </div>;
   }
 
+  const reviewFeedback = step === 3 && <>
+      {!connected && <p id="booking-reconnect-hint" role="status" className="text-sm text-muted-foreground">{needsStatusCheck ? "Reconnect to check your booking. Your draft is saved." : "Reconnect to get a fare. Your draft is saved."}</p>}
+      {connected && !submitting && attemptCheck && attemptStatus === "missing" && <p role="status" className="text-sm text-muted-foreground">No booking found yet. Confirm to retry.</p>}
+      {connected && !estimate && !error && !submitting && !needsStatusCheck && canEstimate() && (estimateError && !estimating ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p role="status" className="flex items-start gap-2 text-sm text-destructive"><AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{estimateError}</p>
+          <Button type="button" size="sm" variant="outline" disabled={fareRetrySeconds > 0} onClick={() => void fetchEstimate()}>{fareRetrySeconds > 0 ? `Retry fare in ${fareRetrySeconds}s` : "Retry fare"}</Button>
+        </div>
+      ) : <SlowRequestFeedback initialMessage="Getting your fare…" message="Still getting your fare…" />)}
+      {error && /fare.*refresh|refresh.*fare/i.test(error) && <Button type="button" variant="outline" disabled={estimating || submitting} onClick={()=>void fetchEstimate()}>Refresh fare</Button>}
+  </>;
+
   return (
     <form
       onSubmit={(e) => e.preventDefault()}
       onKeyDown={(e) => {
         // Only the explicit confirmation action submits a booking.
-        if (e.key === "Enter" && !(e.target as HTMLElement).closest("button, summary, select, textarea")) e.preventDefault();
+        if (e.key === "Enter" && !(e.target as HTMLElement).closest("a, button, summary, select, textarea")) e.preventDefault();
       }}
       className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
@@ -1188,6 +1201,7 @@ function BookingForm({
         <div ref={stepContent} role="region" aria-label={mapIsPickup ? "Pickup map" : "Drop-off map"} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
           <LocationMap
             key={mapTarget}
+            pickupReference={mapIsPickup ? undefined : pickupPoint}
             restrictToServiceArea
             lat={Number(mapIsPickup ? pickupLat : dropoffLat) || null}
             lng={Number(mapIsPickup ? pickupLng : dropoffLng) || null}
@@ -1244,6 +1258,7 @@ function BookingForm({
             restrictToServiceArea
             animatePin={mobileBooking}
             routePreview={routePreview}
+            pickupReference={step === 1 ? pickupPoint : undefined}
             routeColor={isRide ? RIDE_ROUTE_COLOR : undefined}
             roadPath={hasRoad ? roadPath : undefined}
             roadStatus={routePreview && !hasRoad ? roadStatus : undefined}
@@ -1253,7 +1268,7 @@ function BookingForm({
             lng={dropoffLng ? Number(dropoffLng) : null}
             pinColor="#bd4c1d"
             confirmLabel="Use this drop-off"
-            className={mobileBooking ? bookingStyles.mapFrame : undefined}
+            className={mobileBooking ? cn(bookingStyles.mapFrame, routePreview && bookingStyles.routeMapFrame) : undefined}
             mapClassName={mobileBooking ? bookingStyles.mapViewport : "h-[clamp(16rem,42dvh,30rem)]"}
             renderPickerPanel={mobileBooking && step === 1 ? panel => pickerPanel("dropoff", panel) : undefined}
             pickerButtonClassName={bookingStyles.primaryAction}
@@ -1342,7 +1357,7 @@ function BookingForm({
       {step === 3 && (
         <div className={cn("space-y-2.5 sm:space-y-4", mobileBooking && bookingStyles.tripSheet, mobileBooking && MOBILE_BOOKING_SHEET_REVEAL)}>
           {mobileBooking && <h2 className={bookingStyles.sheetTitle}>Review booking</h2>}
-          {!mobileBooking && routeSummary()}
+          {mobileBooking ? <>{paymentOptions()}{reviewFeedback}</> : routeSummary()}
           <section aria-label="Booking details summary" className={cn("rounded-xl bg-muted/30 p-3", bookingStyles.reviewCard)}>
             <div className="flex items-start justify-between gap-2">
               {mobileBooking && <span className={bookingStyles.addressIcon} aria-hidden="true"><ServiceIcon /></span>}
@@ -1388,18 +1403,9 @@ function BookingForm({
       {/* Navigation */}
       {(!mobileBooking || step >= 2) && <div key={mobileBooking ? step : undefined} className={cn("shrink-0 space-y-3 border-t bg-background px-4 py-3 sm:px-6", bookingStyles.footer, mobileBooking && MOBILE_BOOKING_SHEET_REVEAL)}>
       {step === 3 && <div className="flex items-baseline justify-between gap-2" role="status"><span className="text-sm font-medium">{appliedReward ? "Cash due" : "Estimated fare"}</span><strong className="text-xl tabular-nums">{estimate ? formatPeso(appliedReward?.due ?? estimate.fare.totalFare) : "—"}</strong></div>}
-      {step === 3 && mobileBooking && paymentOptions()}
       {step === 3 && error && <p role="alert" className="flex items-start gap-2 text-sm text-destructive"><AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />{error}</p>}
-      {step === 3 && !connected && <p id="booking-reconnect-hint" role="status" className="text-sm text-muted-foreground">{needsStatusCheck ? "Reconnect to check your booking. Your draft is saved." : "Reconnect to get a fare. Your draft is saved."}</p>}
-      {step === 3 && connected && !submitting && attemptCheck && attemptStatus === "missing" && <p role="status" className="text-sm text-muted-foreground">No booking found yet. Confirm to retry.</p>}
+      {!mobileBooking && reviewFeedback}
       {submitting && <SlowRequestFeedback message="Still sending your booking. Keep this screen open." />}
-      {step === 3 && connected && !estimate && !error && !submitting && !needsStatusCheck && canEstimate() && (estimateError && !estimating ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p role="status" className="flex items-start gap-2 text-sm text-destructive"><AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />{estimateError}</p>
-          <Button type="button" size="sm" variant="outline" disabled={fareRetrySeconds > 0} onClick={() => void fetchEstimate()}>{fareRetrySeconds > 0 ? `Retry fare in ${fareRetrySeconds}s` : "Retry fare"}</Button>
-        </div>
-      ) : <SlowRequestFeedback initialMessage="Getting your fare…" message="Still getting your fare…" />)}
-      {error && /fare.*refresh|refresh.*fare/i.test(error) && <Button type="button" variant="outline" disabled={estimating || submitting} onClick={()=>void fetchEstimate()}>Refresh fare</Button>}
       <DialogFooter className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 sm:flex sm:flex-row sm:justify-between">
         <Button
           type="button"

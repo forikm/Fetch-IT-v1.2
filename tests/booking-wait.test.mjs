@@ -20,6 +20,7 @@ test('automatic matching explains searching without implying rider acceptance', 
 
 test("unaccepted requests distinguish a recent wait from a long wait without inventing availability", () => {
   assert.equal(bookingWaitFeedback(booking, now).kind, "waiting");
+  assert.equal(bookingWaitFeedback(booking, now).message, null);
   const long = bookingWaitFeedback({ ...booking, createdAt: new Date(now - LONG_BOOKING_WAIT_MS).toISOString() }, now);
   assert.equal(long.title, "No driver has accepted yet");
   assert.equal(long.wait, "Waiting 3 minutes");

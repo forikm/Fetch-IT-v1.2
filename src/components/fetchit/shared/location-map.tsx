@@ -19,6 +19,7 @@ import type { PlaceValue } from "./place-autocomplete-input";
 import styles from "./location-map.module.css";
 
 const MAP_TILE_TIMEOUT_MS = 15_000;
+const ROUTE_ATTRIBUTION = '<a href="https://openrouteservice.org/">© openrouteservice.org by HeiGIT</a>';
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 const PIN_MOTION = "motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out motion-safe:data-[dragging=true]:-translate-y-1.5";
 
@@ -52,6 +53,7 @@ export function LocationMap({
   onBackToSearch,
   animatePin = false,
   routePreview,
+  pickupReference,
   routeColor = "#c3471b",
   roadPath,
   roadStatus,
@@ -71,6 +73,7 @@ export function LocationMap({
   onBackToSearch?: () => void;
   animatePin?: boolean;
   routePreview?: { pickup: PlaceValue; dropoff: PlaceValue };
+  pickupReference?: PlaceValue;
   routeColor?: string;
   roadPath?: Coordinates[];
   roadStatus?: "loading" | "unavailable";
@@ -82,7 +85,8 @@ export function LocationMap({
   const containerRef = useRef<HTMLDivElement>(null);
   const pinRef = useRef<HTMLDivElement>(null);
   const selectionRevision = useRef(0);
-  const initialCenter = useRef(lat != null && lng != null ? { lat, lng } : null);
+  const initialCenter = useRef(lat != null && lng != null ? { lat, lng } : pickupReference);
+  const adjustedPreview = useRef(false);
   const mapRef = useRef<Map | null>(null);
   const confirmRequest = useRef<AbortController | null>(null);
   const [ready, setReady] = useState(false);
@@ -96,6 +100,11 @@ export function LocationMap({
   const checkingCoverage = restrictToServiceArea && !area;
   const previewing = !!routePreview;
   const sheetPicker = !!renderPickerPanel;
+  const referenceLat = pickupReference?.lat;
+  const referenceLng = pickupReference?.lng;
+  const referenceLabel = pickupReference?.label;
+  const centerLat = lat ?? referenceLat;
+  const centerLng = lng ?? referenceLng;
   const pickupLat = routePreview?.pickup.lat;
   const pickupLng = routePreview?.pickup.lng;
   const pickupLabel = routePreview?.pickup.label;
@@ -163,24 +172,50 @@ export function LocationMap({
   // itself pans underneath it.
   useEffect(() => {
     const map = mapRef.current;
-    if (!ready || !map || previewing || lat == null || lng == null) return;
-    map.stop().setView({ lat, lng }, 16, { animate: false });
-  }, [ready, previewing, lat, lng]);
+    if (!ready || !map || previewing || centerLat == null || centerLng == null) return;
+    map.stop().setView({ lat: centerLat, lng: centerLng }, 16, { animate: false });
+  }, [ready, previewing, centerLat, centerLng]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
-    if (previewing) map.zoomControl.remove();
-    else map.zoomControl.addTo(map);
-    const interactions = [map.dragging, map.touchZoom, map.doubleClickZoom, map.boxZoom, map.keyboard];
-    for (const interaction of interactions) {
-      if (previewing) interaction.disable();
-      else interaction.enable();
+    const detachZoom = attachTrackpadZoom(map);
+    const container = map.getContainer();
+    const preserveView = () => { adjustedPreview.current = true; };
+    if (previewing) {
+      container.addEventListener("pointerdown", preserveView, true);
+      container.addEventListener("wheel", preserveView, { passive: true });
+      container.addEventListener("keydown", preserveView, true);
     }
-    if (previewing) return;
-
-    return attachTrackpadZoom(map);
+    return () => {
+      detachZoom();
+      container.removeEventListener("pointerdown", preserveView, true);
+      container.removeEventListener("wheel", preserveView);
+      container.removeEventListener("keydown", preserveView, true);
+    };
   }, [ready, previewing]);
+
+  useEffect(() => {
+    adjustedPreview.current = false;
+  }, [ready, previewing, pickupLat, pickupLng, dropoffLat, dropoffLng]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || previewing || referenceLat == null || referenceLng == null) return;
+    let disposed = false;
+    let removeMarker: (() => void) | undefined;
+    void loadLeaflet().then(L => {
+      if (disposed) return;
+      const label = document.createElement("span");
+      label.className = styles.mapLabel;
+      label.textContent = "Pickup";
+      if (referenceLabel) label.title = referenceLabel;
+      const marker = addEndpointMarker(L, map, { lat: referenceLat, lng: referenceLng }, "Pickup", "#16a34a", "A")
+        .bindTooltip(label, { permanent: true, direction: "bottom", offset: [0, 12], className: styles.markerTooltip });
+      removeMarker = () => { marker.remove(); };
+    }).catch(() => { if (!disposed) setFailed(true); });
+    return () => { disposed = true; removeMarker?.(); };
+  }, [ready, previewing, referenceLat, referenceLng, referenceLabel]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -273,27 +308,15 @@ export function LocationMap({
         : null;
       routeLine?.getElement()?.setAttribute("pathLength", "1");
 
-      const bounds = L.latLngBounds([pickup, dropoff, ...(roadPath ?? [])]);
-      const fit = (animate: boolean) => {
+      if (routeLine) map.attributionControl.addAttribution(ROUTE_ATTRIBUTION);
+      if (!adjustedPreview.current) {
+        map.invalidateSize({ pan: false });
+        const bounds = L.latLngBounds([pickup, dropoff, ...(roadPath ?? [])]);
         const padding = L.point(Math.min(84, container.clientWidth / 5), Math.min(48, container.clientHeight / 5));
-        if (animate) map.flyToBounds(bounds, { padding, maxZoom: 15, duration: 0.6 });
-        else map.fitBounds(bounds, { padding, maxZoom: 15, animate: false });
-      };
-      fit(shouldAnimate);
-      let width = container.clientWidth;
-      let height = container.clientHeight;
-      const resize = new ResizeObserver(() => {
-        const nextWidth = container.clientWidth;
-        const nextHeight = container.clientHeight;
-        if (!nextWidth || !nextHeight || (nextWidth === width && nextHeight === height)) return;
-        width = nextWidth;
-        height = nextHeight;
-        fit(false);
-      });
-      resize.observe(container);
+        map.fitBounds(bounds, { padding, maxZoom: 15, animate: false });
+      }
       cleanup = () => {
-        resize.disconnect();
-        if (mapRef.current === map) map.stop();
+        if (routeLine) map.attributionControl.removeAttribution(ROUTE_ATTRIBUTION);
         routeLine?.remove();
         markers.forEach(marker => marker.remove());
       };
@@ -302,9 +325,8 @@ export function LocationMap({
   }, [ready, pickupLat, pickupLng, pickupLabel, dropoffLat, dropoffLng, dropoffLabel, pinColor, roadPath, routeColor]);
 
   function recenter() {
-    const center = lat != null && lng != null ? { lat, lng } : DEFAULT_MAP_CENTER;
-    const zoom = lat != null && lng != null ? 16 : 13;
-    mapRef.current?.setView(center, zoom, { animate: !window.matchMedia(REDUCED_MOTION_QUERY).matches });
+    const center = centerLat != null && centerLng != null ? { lat: centerLat, lng: centerLng } : null;
+    mapRef.current?.setView(center ?? DEFAULT_MAP_CENTER, center ? 16 : 13, { animate: !window.matchMedia(REDUCED_MOTION_QUERY).matches });
   }
 
   async function handleConfirm() {
@@ -363,19 +385,12 @@ export function LocationMap({
       >
         <div ref={containerRef} className={styles.mapCanvas} inert={!ready} />
         {ready && previewing && roadStatus && (
-          <p role="status" className="absolute left-2 top-2 rounded-md border bg-card px-2 py-1 text-xs text-card-foreground shadow-sm">
+          <p role="status" className="pointer-events-none absolute left-16 right-auto top-2 max-w-[calc(100%-4.5rem)] rounded-md border bg-card px-2 py-1 text-xs text-card-foreground shadow-sm">
             {roadStatus === "loading" ? "Finding road route…" : "Road route unavailable"}
           </p>
         )}
         {ready && previewing && roadPath && roadPath.length >= 2 && (
-          <>
-            <p role="status" className="sr-only">Estimated road route shown.</p>
-            <p className="absolute bottom-6 left-2 rounded bg-card px-1.5 py-0.5 text-[10px] text-card-foreground shadow-sm">
-              <a href="https://openrouteservice.org/" target="_blank" rel="noreferrer" className="underline">© openrouteservice.org by HeiGIT</a>
-              {" · "}
-              <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">© OpenStreetMap contributors</a>
-            </p>
-          </>
+          <p role="status" className="sr-only">Estimated road route shown.</p>
         )}
         <div data-ready={ready} aria-hidden={ready} className={cn("flex items-center justify-center text-sm text-muted-foreground", styles.loadingSurface)}>
           {!ready && <p role="status" className="flex items-center gap-2"><FetchItLoader className="h-4 w-4" /> Loading map…</p>}
