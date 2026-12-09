@@ -122,15 +122,17 @@ export async function expireRiderOffers(db: PrismaClient) {
 
 // Every consumer uses the same deadline. Locks serialize expiry against an
 // acceptance/payment write; rechecking under that lock prevents false expiry.
-export async function expireUnansweredRequests(db: PrismaClient, now = new Date()) {
-  const candidates = await db.booking.findMany({ where: staleRequestWhere(now), select: { id: true }, orderBy: { createdAt: 'asc' }, take: 20 });
+export async function expireUnansweredRequests(db: PrismaClient, now = new Date(), createdSince?: Date) {
+  const where = staleRequestWhere(now);
+  if (createdSince) where.createdAt = { gt: createdSince };
+  const candidates = await db.booking.findMany({ where, select: { id: true }, orderBy: { createdAt: 'asc' }, take: 20 });
   let expired = 0;
   for (const { id } of candidates) {
     const changed = await db.$transaction(async tx => {
       const locked = await tx.$queryRaw<{id: string}[]>`SELECT "id" FROM "Booking" WHERE "id" = ${id} FOR UPDATE SKIP LOCKED`;
       if (!locked.length) return false;
       const booking = await tx.booking.findUnique({ where: { id } });
-      if (!booking || !requestHasExpired(booking, now)) return false;
+      if (!booking || (createdSince && booking.createdAt <= createdSince) || !requestHasExpired(booking, now)) return false;
       await tx.booking.update({ where: { id }, data: { status: 'CANCELLED', cancelledAt: now, cancellationReason: REQUEST_EXPIRED_REASON, assignmentExpiresAt: null } });
       await cancelDemoPayment(tx, booking, { uid: 'system:request-expiry', name: 'Request expiry', role: 'ADMIN' });
       await tx.bookingLocation.deleteMany({ where: { bookingId: id } });
@@ -138,7 +140,10 @@ export async function expireUnansweredRequests(db: PrismaClient, now = new Date(
       await recordBookingEvent(tx, id, { name: 'Request expiry', role: 'ADMIN' }, { action: 'CANCELLED', fromStatus: booking.status, toStatus: 'CANCELLED', riderId: booking.riderId, reason: REQUEST_EXPIRED_REASON });
       return true;
     }, { maxWait: 5000, timeout: 15000 });
-    if (changed) expired++;
+    if (changed) {
+      expired++;
+      if (createdSince) schedulePushDelivery(id);
+    }
   }
   return expired;
 }
