@@ -14,6 +14,7 @@ commonFiles.push('prisma/migrations/202610280002_application_document_names/migr
 commonFiles.push("src/lib/booking-receipt.ts", "src/lib/receipt-email.ts", "prisma/migrations/202610290001_browser_gps_receipts/migration.sql");
 commonFiles.push("src/lib/staff-notifications.ts", "src/lib/service-health.ts", "src/lib/booking-telemetry.ts", "src/lib/booking-transaction.ts");
 commonFiles.push('src/lib/rider-cancellation-policy.ts', 'src/lib/rider-cancellation.ts', 'prisma/migrations/202611180001_rider_cancellation_pause/migration.sql');
+commonFiles.push('src/lib/rider-cash-fee-calculation.ts', 'src/lib/rider-fee-deadline.ts', 'src/lib/rider-fee-offer-pause.ts', 'prisma/migrations/202612090005_rider_fee_offer_pause/migration.sql');
 commonFiles.push('src/lib/rider-cash-fees.ts', 'prisma/migrations/202611300001_rider_fee_remittances/migration.sql');
 commonFiles.push('prisma/migrations/202612040001_rider_fee_xendit_test/migration.sql');
 commonFiles.push('prisma/migrations/202611300003_customer_rewards/migration.sql');

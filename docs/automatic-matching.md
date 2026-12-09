@@ -38,3 +38,11 @@ This is **not an always-running scheduler**. Worker state is durable, but a func
 4. Run Rider's `tests/automatching.test.cjs` and the existing navigation, push, expiry, payment and Google map regressions. Run Customer's `tests/automatching.integration.cjs` only with an explicitly isolated localhost schema and disabled external email/push. Production records are not test fixtures.
 
 Real-device notification arrival, battery restrictions, switching apps, GPS permission revocation and iPhone Home Screen installation need device acceptance testing; localhost transport tests do not establish those results.
+
+## Overdue rider fees
+
+An unpaid cash booking fee becomes overdue 72 hours after the recorded start of the job. The due date is at 48 hours, followed by 24 hours of grace. Only fees from completed, cash-confirmed jobs are included. Credits cover the oldest dated fees first. A rider can finish active jobs and continue sharing the location required for them while new offers are paused.
+
+Apply `202612090005_rider_fee_offer_pause` and deploy the matching and push workers in all four apps before enabling the singleton rollout row. Use `testRiderId` for a synthetic account during sandbox verification. With `active` enabled, normal accounts use actual remittances and verified live checkout credits. Sandbox receipts only affect eligibility for the designated test account.
+
+Settlement clears eligibility automatically once the overdue portion is paid. The rider uses Go online to resume offers. In actual mode a sandbox receipt never clears actual overdue fees.
