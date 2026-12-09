@@ -5,7 +5,7 @@ import { PAYMENT_METHOD_LABEL, isDemoPayment, type PaymentMethod, type PaymentSt
 export const LONG_BOOKING_WAIT_MS = 3 * 60_000;
 export type WaitingBooking = {
   id: string; type: BookingType; status: BookingStatus; createdAt: string;
-  scheduledAt?: string | null; dispatch?: { phase: string } | null;
+  scheduledAt?: string | null; dispatch?: { phase: string; ranking?: string | null } | null;
   riderReleasedAt?: string | null; matchedBeforeAcceptance?: boolean; cancellationReason?: string | null;
   paymentMethod?: string; paymentStatus?: PaymentStatus; totalFare?: number;
 };
@@ -60,6 +60,10 @@ export function bookingWaitFeedback(booking: WaitingBooking, now: number) {
   if (booking.riderReleasedAt) return {
     kind: "replacement", title: subject + " cancelled",
     message: `Find another ${person} or cancel.`, wait, deadline,
+  };
+  if (booking.dispatch?.phase === "OPEN" && booking.dispatch.ranking === "no_eligible_rider") return {
+    kind: "no-match", title: `No ${person} available right now`,
+    message: "Keep this booking open or cancel and try again later.", wait, deadline,
   };
   if (booking.dispatch?.phase === "SEARCHING") return {
     kind: "matching", title: "Finding a " + person, message: "Searching near your pickup.", wait, deadline,

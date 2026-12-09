@@ -63,7 +63,7 @@ export function BookingWaitStatus({ booking, updatesPaused = false, onUpdated, o
         : showReplacementChoice && refundAvailable ? "Your payment stays if you keep looking." : feedback.message}
       icon={feedback.kind === "offered" ? Car : feedback.kind === "scheduled" ? CalendarClock : showReplacementChoice ? AlertTriangle : Search}
       tone={showReplacementChoice ? "warning" : undefined}
-      searching={!paused && feedback.kind !== "scheduled" && feedback.kind !== "offered" && !showReplacementChoice}
+      searching={!paused && feedback.kind !== "scheduled" && feedback.kind !== "offered" && feedback.kind !== "no-match" && !showReplacementChoice}
     >
       {feedback.kind === "scheduled" && booking.scheduledAt && <p className="text-xs text-muted-foreground">{formatPickupSchedule(booking.scheduledAt)} (PH time)</p>}
       {!paused && "deadline" in feedback && <p className="text-xs text-muted-foreground">{feedback.deadline}</p>}

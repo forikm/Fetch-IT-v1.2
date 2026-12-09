@@ -31,6 +31,14 @@ The generator refuses partial Overpass responses and unclosed relation rings. Ge
 
 This is a static map snapshot, not real-time flood detection. Unmapped water, changed shorelines and boundary/GPS inaccuracies can affect a pin near an edge. Road bridges are not exempted: choose pickup and drop-off points on land beside the crossing. The public bridge source was unavailable during this release, so no bridge exceptions were fabricated. Route paths are not constrained by this endpoint restriction; it validates pickup and destination, not every road segment between them. Refresh the data periodically and review disputed pins before expanding coverage.
 
+## Rider-selected service coverage
+
+The local rollout defaults existing and newly registered rider accounts to Lingayen. Riders can edit their coverage in registration or in their profile. One endpoint inside any selected city or municipality qualifies a booking for the coverage filter. Automatic matching still measures distance to pickup, and vehicle and service approvals continue to apply. Tricycle permit checks use their approved boundaries. The filter applies to new offers, open requests, and assignments before acceptance.
+
+When matching finds no eligible rider, the booking stays open until its normal deadline and the customer can cancel. Verify this behavior in an isolated database before applying the coverage migration elsewhere.
+
+The bundled city and municipality polygons were extracted from the simplified geoBoundaries PHL ADM3 snapshot `PHL-ADM3-30758251`. The underlying 2020 boundaries are attributed to NAMRIA, PSA, and OCHA Philippines under CC BY 3.0 IGO. These polygons are used for dispatch preferences. [geoBoundaries dataset metadata](https://www.geoboundaries.org/api/current/gbOpen/PHL/ADM3/)
+
 ## Verification
 
 Run `node --test tests/service-area.test.mjs tests/booking-confirm.test.mjs`. Tests cover valid Lingayen/Dagupan/Urdaneta/Alaminos locations, outside-province points, Lingayen Gulf, Pantal River, malformed coordinates, both pickup and destination, both services, server enforcement and saved-draft preservation. Use an isolated schema for browser and integration tests; never place production bookings to test this restriction.
