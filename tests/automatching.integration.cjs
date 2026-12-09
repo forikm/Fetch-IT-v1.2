@@ -88,7 +88,7 @@ async function main(){
  assert.equal(await db.booking.count({where:{id:{in:simultaneous.map(b=>b.id)},status:'CANCELLED'}}),2);
  assert.equal(await db.autoDispatch.count({where:{bookingId:{in:simultaneous.map(b=>b.id)},phase:'DONE'}}),2);pass('cancellation stops both background workers and cannot be overwritten by later assignment');
  const history = Array.from({length:5}, (_,index)=>({
-  customerId:state.customer.id, riderId:riders[0].user.id, type:index%2?'RIDE':'DELIVERY',
+  customerId:state.customer.id, riderId:riders[0].user.id, type:'DELIVERY',
   refCode:'LOCAL-FAIR-'+tag+'-'+index, vehicleClass:'SEDAN', status:'DELIVERED', deliveredAt:new Date(),
   pickupLabel:'Local matching test pickup', pickupLat:16.0206, pickupLng:120.2321,
   dropoffLabel:'Local matching test drop-off', dropoffLat:16.0434, dropoffLng:120.334,
@@ -103,7 +103,7 @@ async function main(){
    assert.equal(firstOffer.riderId,riders[1].user.id);
    assert(ok(await riders[1].http('/api/rider/available?includeMatched=true')).jobs.some(booking=>booking.id===fair.id));
    assert(!ok(await riders[0].http('/api/rider/available?includeMatched=true')).jobs.some(booking=>booking.id===fair.id));
-   pass('zero completed passenger rides today wins the exclusive offer ahead of a closer rider with completed passenger rides today');
+   pass('zero total completions wins a ride offer ahead of a closer rider whose completed jobs were all deliveries');
   } finally { await cancel(fair); }
  } finally {
   await db.booking.deleteMany({where:{customerId:state.customer.id,refCode:{in:history.map(booking=>booking.refCode)}}});
