@@ -22,7 +22,7 @@ GRANT INSERT ON "User" TO fetch_customer_runtime,fetch_rider_runtime;
 -- Prisma includes updatedAt whenever it changes a User row.
 GRANT UPDATE("name","phone","authInvalidBefore","updatedAt") ON "User" TO fetch_customer_runtime;
 GRANT UPDATE("name","phone","updatedAt","riderCoverageAreas") ON "User" TO fetch_rider_runtime;
-GRANT UPDATE("isBanned","banReason","bannedAt","authInvalidBefore","updatedAt") ON "User" TO fetch_staff_runtime;
+GRANT UPDATE("isBanned","banReason","bannedAt","authInvalidBefore","updatedAt","riderCoverageAreas") ON "User" TO fetch_staff_runtime;
 GRANT SELECT,INSERT,UPDATE ON "AuthIdentity","AuthEmailCode","RateLimitBucket" TO fetch_customer_runtime,fetch_rider_runtime,fetch_staff_runtime;
 GRANT DELETE ON "AuthEmailCode","RateLimitBucket" TO fetch_customer_runtime,fetch_rider_runtime,fetch_staff_runtime;
 GRANT SELECT,INSERT,UPDATE ON "Booking","TicketCounter","CheckoutDraft","DemoCheckout","SupportTicket" TO fetch_customer_runtime;

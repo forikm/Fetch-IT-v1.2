@@ -33,7 +33,7 @@ This is a static map snapshot, not real-time flood detection. Unmapped water, ch
 
 ## Rider-selected service coverage
 
-The local rollout defaults existing and newly registered rider accounts to Lingayen. Riders can edit their coverage in registration or in their profile. One endpoint inside any selected city or municipality qualifies a booking for the coverage filter. Automatic matching still measures distance to pickup, and vehicle and service approvals continue to apply. Tricycle permit checks use their approved boundaries. The filter applies to new offers, open requests, and assignments before acceptance.
+The rollout defaults existing and newly registered rider accounts to Lingayen. New riders select coverage in Step 2 of registration and can edit it while the application is a draft. After submission, an Admin can change coverage from the rider profile and record a reason in the audit log. One endpoint inside any selected city or municipality qualifies a booking for the coverage filter. Automatic matching still measures distance to pickup, and vehicle and service approvals continue to apply. Tricycle permit checks use their approved boundaries. The filter applies to new offers, open requests, and assignments before acceptance.
 
 When matching finds no eligible rider, the booking stays open until its normal deadline and the customer can cancel. Verify this behavior in an isolated database before applying the coverage migration elsewhere.
 
