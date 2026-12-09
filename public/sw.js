@@ -117,7 +117,7 @@ self.addEventListener("push", event => {
       data: { url: data.url, notificationId: data.id, customerId: data.customerId },
     });
     for (const client of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) {
-      if (new URL(client.url).origin === self.location.origin) client.postMessage({ type: "FETCHIT_PUSH", customerId: data.customerId });
+      if (new URL(client.url).origin === self.location.origin) client.postMessage({ type: "FETCHIT_PUSH", customerId: data.customerId, category: data.category });
     }
   })());
 });

@@ -29,6 +29,7 @@ import { RouteChangeRequest } from "./route-change-request";
 import { useCompletedBookingRatings } from "@/hooks/use-completed-booking-ratings";
 import { BookingActions } from "../shared/booking-actions";
 import { useBookingUpdates } from "@/hooks/use-booking-updates";
+import { CUSTOMER_BOOKING_REFRESH } from "@/hooks/use-visible-poll";
 import { SavedPlaces } from "../shared/saved-places";
 import { RequestError } from "../shared/request-error";
 import { useCustomerData } from "@/hooks/use-customer-data";
@@ -131,6 +132,7 @@ export interface Booking {
   paymentStatus?: PaymentStatus;
   cancellationReason?: string | null;
   riderReleasedAt?: string | null;
+  matchedBeforeAcceptance?: boolean;
   currency: string;
   status: BookingStatus;
   etaMinutes: number | null;
@@ -357,6 +359,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
     setShowNew(false);
     setTab(active ? "active" : "history");
     setSummaryBooking(b);
+    window.dispatchEvent(new Event(CUSTOMER_BOOKING_REFRESH));
     toast({
       title: recovered ? "Booking found" : "Booking requested",
       description: recovered ? `${b.refCode} · ${customerStatusLabel(b.status, b.type)}` : b.scheduledAt && new Date(b.scheduledAt) > new Date() ? `${b.refCode} · Scheduled for ${formatPickupSchedule(b.scheduledAt)} (PH time). Matching starts at pickup time.` : `${b.refCode} · ${formatPeso(b.totalFare)} · ${
@@ -375,9 +378,12 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
     setTrackingBooking((previous) => {
       const latest = updated.find((booking) => booking.id === previous?.id);
       // The dialog owns fresh GPS/proof data; list status patches must preserve it.
-      return previous && latest ? mergeBookingUpdate(previous, { status: latest.status, etaMinutes: latest.etaMinutes, riderId: latest.riderId, rider: latest.rider, customerPickupConfirmedAt: latest.customerPickupConfirmedAt, customerDropoffConfirmedAt: latest.customerDropoffConfirmedAt, pickupStage: latest.pickupStage, riderReleasedAt: latest.riderReleasedAt, cancellationReason: latest.cancellationReason, paymentStatus: latest.paymentStatus, paymentMethod: latest.paymentMethod, updatedAt: latest.updatedAt }) : previous;
+      return previous && latest ? mergeBookingUpdate(previous, { status: latest.status, etaMinutes: latest.etaMinutes, riderId: latest.riderId, rider: latest.rider, customerPickupConfirmedAt: latest.customerPickupConfirmedAt, customerDropoffConfirmedAt: latest.customerDropoffConfirmedAt, pickupStage: latest.pickupStage, matchedBeforeAcceptance: latest.matchedBeforeAcceptance, riderReleasedAt: latest.riderReleasedAt, cancellationReason: latest.cancellationReason, paymentStatus: latest.paymentStatus, paymentMethod: latest.paymentMethod, updatedAt: latest.updatedAt }) : previous;
     });
   });
+  // Follow the open booking immediately, even when the list is on its idle timer.
+  const waitingSummaryId = online && !offlineAccess && summaryBooking && isAwaitingAcceptance(summaryBooking.status) ? summaryBooking.id : "";
+  useTrackingUpdates<Booking>(waitingSummaryId, update => applyBookingUpdate(waitingSummaryId, update), { intervalMs: 1500, includeLocation: false });
   const showSavedNotice = savedAt !== null && (!refreshing || !online || offlineAccess);
   return (
     <CustomerAppShell selected="bookings" title="Bookings">
@@ -459,7 +465,13 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
 
       {/* Tracking modal */}
       <Dialog open={!!trackingBooking} onOpenChange={(o) => !o && setTrackingBooking(null)}>
-        <DialogContent data-booking-feedback-theme={trackingBooking?.type} className={cn(
+        <DialogContent data-booking-feedback-theme={trackingBooking?.type} onOpenAutoFocus={event => {
+          if (trackingBooking?.type !== "RIDE" || !(event.target instanceof HTMLElement)) return;
+          const title = event.target.querySelector<HTMLElement>("[data-ride-tracking-title]");
+          if (!title) return;
+          event.preventDefault();
+          title.focus({ preventScroll: true });
+        }} className={cn(
           "mobile-fullscreen-dialog top-0 left-0 h-dvh w-screen max-w-none max-h-dvh translate-x-0 translate-y-0 rounded-none sm:top-1/2 sm:left-1/2 sm:h-auto sm:w-full sm:max-w-2xl sm:max-h-[92vh] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg",
           (trackingBooking?.type === "RIDE" || trackingBooking?.status === "DELIVERED") ? "flex flex-col gap-0 overflow-hidden p-0" : "overflow-y-auto p-4 sm:p-6",
           trackingBooking?.type === "DELIVERY" && trackingBooking.status === "DELIVERED" && "sm:p-0",

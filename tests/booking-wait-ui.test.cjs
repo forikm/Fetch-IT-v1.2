@@ -55,10 +55,10 @@ function harness({ online = true, paused = false, released = false, paymentMetho
     "@/lib/store": { useAppStore: selector => selector({ offlineAccess: false }) },
     "@/hooks/use-online-status": { useOnlineStatus: () => online },
   });
-  function render(status = "PENDING") {
+  function render(status = "PENDING", matchedBeforeAcceptance = false) {
     index = 0;
     return nodes(BookingWaitStatus({
-      booking: { ...booking, status }, updatesPaused: paused, showPayment: true, showAccepted: true,
+      booking: { ...booking, status, matchedBeforeAcceptance }, updatesPaused: paused, showPayment: true, showAccepted: true,
       onCancelled() {}, onUpdated: update => updates.push(update),
     }));
   }
@@ -106,4 +106,23 @@ test("cancelled bookings present the refund and no-charge note in the single sta
   assert(text.includes("Maya"));
   assert(text.includes("No money was charged."));
   assert.equal(tree.some(node => node.props?.["aria-label"] === "Booking payment"), false);
+});
+
+test("fast acceptance keeps a recorded match visible while a direct claim shows only acceptance", () => {
+  const { render } = harness();
+  assert.equal(render("ACCEPTED", true).find(node => node.type === "article").props.label, "Driver matched ✓");
+  assert.equal(render("ACCEPTED").find(node => node.type === "article").props.label, undefined);
+});
+
+test("the customer match milestone comes from the current rider's acceptance event", () => {
+  const { bookingWithPickupStage } = compile("src/lib/customer-booking-pickup.ts", {
+    "./pickup-progress": compile("src/lib/pickup-progress.ts"),
+  });
+  const { riderId, createdAt, ...base } = {
+    id: "booking", type: "RIDE", status: "ACCEPTED", riderId: "current", createdAt: new Date(),
+  };
+  const acceptance = { riderId, fromStatus: "MATCHED", toStatus: "ACCEPTED", reason: null, createdAt };
+  assert.equal(bookingWithPickupStage({ ...base, riderId, createdAt, events: [acceptance] }).matchedBeforeAcceptance, true);
+  assert.equal(bookingWithPickupStage({ ...base, riderId, createdAt, events: [{ ...acceptance, riderId: "previous" }] }).matchedBeforeAcceptance, false);
+  assert.equal(bookingWithPickupStage({ ...base, riderId, createdAt, events: [{ ...acceptance, fromStatus: "PENDING" }] }).matchedBeforeAcceptance, false);
 });

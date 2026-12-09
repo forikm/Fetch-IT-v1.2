@@ -6,8 +6,7 @@ import { useVisiblePoll } from "@/hooks/use-visible-poll";
 import { customerResponse } from "@/lib/customer-request";
 import type { PickupProgress as Progress, PickupStage } from "@/lib/pickup-progress";
 import { Button } from "@/components/ui/button";
-import { BookingFeedbackCard } from "./booking-feedback-card";
-export function CustomerPickupProgress({ bookingId, pickupStage, compact = false }: { bookingId: string; pickupStage?: PickupStage | null; compact?: boolean }) {
+export function CustomerPickupProgress({ bookingId, pickupStage, compact = false, matchedBeforeAcceptance = false }: { bookingId: string; pickupStage?: PickupStage | null; compact?: boolean; matchedBeforeAcceptance?: boolean }) {
   const online = useOnlineStatus();
   const [progress, setProgress] = useState<(Progress & { etaMinutes?: number | null; etaLocationAt?: string | null }) | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -29,15 +28,17 @@ export function CustomerPickupProgress({ bookingId, pickupStage, compact = false
     const message = !online ? "Reconnect for pickup updates." : error ? null : hasEstimate ? `About ${progress.etaMinutes} min to pickup` :
       !loaded && !stage ? "Checking pickup arrival…" : null;
     const Icon = stage === "ARRIVED" ? MapPin : stage === "HEADING" ? Route : Check;
-    return <BookingFeedbackCard title={compactHeading} message={message} icon={Icon}>
-      {hasEstimate && <details className="mt-1 text-sm text-muted-foreground">
-        <summary className="min-h-12 cursor-pointer py-3">About this estimate</summary>
-        <p>The estimate may change with traffic.</p>
-        {progress?.at && <p>Driver update: {new Date(progress.at).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" })} (PH time)</p>}
-        {progress?.etaLocationAt && <p className="mt-2">Based on driver location at {new Date(progress.etaLocationAt).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" })} (PH time).</p>}
-      </details>}
+    return <section aria-label="Pickup status" className="space-y-2">
+      <div role="status" className="flex items-start gap-2">
+        <Icon aria-hidden="true" className="service-ink mt-0.5 size-4 shrink-0" />
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold">{compactHeading}</h2>
+          {message && <p className="text-sm text-muted-foreground">{message}</p>}
+          {matchedBeforeAcceptance && compactHeading === "Driver accepted" && <p className="text-xs text-muted-foreground">Driver matched ✓</p>}
+        </div>
+      </div>
       {error && <div role="alert" className="space-y-2 text-sm"><p>{error}</p><Button type="button" variant="outline" onClick={() => void refresh().catch(() => {})}>Retry</Button></div>}
-    </BookingFeedbackCard>;
+    </section>;
   }
   const pickupMessage = progress?.stage === "ARRIVED" ? "Check the name and plate. Share your code in person."
     : progress?.stage === "HEADING" ? null

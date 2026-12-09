@@ -84,6 +84,7 @@ test('an attempt status lookup scopes read-only recovery to the signed-in custom
     } },
     '@/lib/booking-status-query': {},
     '@/lib/dispatch': { expireRiderOffers() { throw Error('Recovery must not mutate bookings'); } },
+    '@/lib/job-expiry': {},
     '@/lib/booking-create': { bookingAttemptId: (customer, value) => {
       assert.equal(customer, 'customer'); assert.equal(value, key); return 'attempt';
     } },
@@ -200,4 +201,53 @@ test('outbox failure rolls the booking and dispatch back together', async () => 
   await assert.rejects(f.create(true), /Outbox unavailable/);
   assert.equal(f.committed(), null);
   assert(!f.calls.includes('commit'));
+});
+
+test('focused status reads show matching and acceptance without waiting on dispatch maintenance', async () => {
+  const deferred = [];
+  let status = 'MATCHED';
+  let assignmentExpiresAt = new Date(Date.now() + 60000);
+  let dispatch = null;
+  let select;
+  const route = load('src/app/api/bookings/status/route.ts', {
+    'next/server': { NextResponse: Response, after: run => deferred.push(run) },
+    '@/lib/customer-booking-pickup': { bookingWithPickupStage: booking => booking },
+    '@/lib/matching-policy': {}, '@/lib/db-data': { bookingView: value => value },
+    '@/lib/customer-access': { requireCustomer: () => ({ uid: 'customer' }), customerErrorResponse: error => { throw error; } },
+    '@/lib/db': { db: { booking: { findMany: async args => {
+      assert.equal(args.where.customerId, 'customer');
+      assert.equal(args.where.ids[0], 'ride-1');
+      select = args.select;
+      return [{ id: 'ride-1', status, assignmentExpiresAt, dispatch }];
+    } } } },
+    '@/lib/booking-status-query': { bookingStatusWhere: (customerId, ids, onlyTracked) => {
+      assert.equal(onlyTracked, true);
+      return { customerId, ids };
+    } },
+    '@/lib/booking-create': { bookingAttemptId: () => undefined },
+    '@/lib/dispatch': { expireRiderOffers: async () => {} },
+    '@/lib/job-expiry': { requestHasExpired: () => false },
+    '@/lib/ticket': {},
+  });
+  const request = new Request('https://fixture.invalid/api/bookings/status?onlyTracked=1&ids=ride-1&includeLocation=0');
+  request.nextUrl = new URL(request.url);
+  const matched = await route.GET(request);
+  assert.equal((await matched.json()).bookings[0].status, 'MATCHED');
+  assert.equal(select.liveLocation, undefined);
+  assert.equal(deferred.length, 0);
+
+  assignmentExpiresAt = new Date(Date.now() - 1000);
+  assert.equal((await (await route.GET(request)).json()).bookings[0].status, 'MATCHED');
+  assert.equal(deferred.length, 1);
+
+  status = 'ACCEPTED';
+  assert.equal((await (await route.GET(request)).json()).bookings[0].status, 'ACCEPTED');
+  assert.equal(deferred.length, 1);
+
+  status = 'PENDING';
+  dispatch = { phase: 'SEARCHING', nextAt: new Date(Date.now() - 1000), workerUntil: null };
+  const recovery = (await (await route.GET(request)).json()).bookings[0];
+  assert.equal(recovery.status, 'PENDING');
+  assert.deepEqual(recovery.dispatch, { phase: 'SEARCHING' });
+  assert.equal(deferred.length, 2);
 });

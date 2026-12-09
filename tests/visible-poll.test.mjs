@@ -9,6 +9,7 @@ function harness() {
   let index = 0, nextTimer = 0, now = 0;
   const intervals = new Map(), timeouts = new Map();
   const react = {
+    useState(initial) { const slot = index++; refs[slot] ??= { current: initial }; return [refs[slot].current, next => { refs[slot].current = typeof next === 'function' ? next(refs[slot].current) : next; }]; },
     useRef(initial) { const slot = index++; return refs[slot] ??= { current: initial }; },
     useEffect(run, deps) {
       const slot = index++;
@@ -35,7 +36,7 @@ function harness() {
     clearTimeout(id) { timeouts.delete(id); },
   });
   return {
-    render(poll, key = "booking-1") { index = 0; exports.useVisiblePoll(key, poll); },
+    render(poll, key = "booking-1", refreshEvent) { index = 0; exports.useVisiblePoll(key, poll, 3000, true, refreshEvent); },
     tick() { for (const timer of intervals.values()) timer.fn(); },
     advance(ms) { now += ms; this.tick(); },
     unmount() { effects.forEach((effect) => effect?.cleanup?.()); },
@@ -91,4 +92,28 @@ test("errors back off, online resumes immediately and success restores normal po
   failing = false; h.listeners.get("online")(); await flush(); assert.equal(calls, 4);
   h.advance(3000); await flush(); assert.equal(calls, 5);
   h.unmount();
+});
+
+test("a booking event wakes idle polling and queues a single refresh during an in-flight request", async () => {
+  const h = harness();
+  const event = "fetchit:customer-booking-refresh";
+  let calls = 0, release;
+  h.render(async () => {
+    calls++;
+    if (calls === 2) await new Promise(resolve => { release = resolve; });
+    return 30000;
+  }, "bookings", event);
+  await flush();
+  h.advance(3000);
+  assert.equal(calls, 1);
+  h.listeners.get(event)();
+  assert.equal(calls, 2);
+  h.listeners.get(event)();
+  h.listeners.get(event)();
+  assert.equal(calls, 2);
+  release();
+  await flush();
+  assert.equal(calls, 3);
+  h.unmount();
+  assert.equal(h.listeners.has(event), false);
 });

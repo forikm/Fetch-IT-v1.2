@@ -8,7 +8,7 @@ import { customerStatusLabel } from "@/lib/customer-booking-ui";
 import { cancelledBookingFeedback, type WaitingBooking } from "@/lib/booking-wait";
 import { customerResponse } from "@/lib/customer-request";
 import { saveSnapshot } from "@/lib/offline-data";
-import { useVisiblePoll } from "@/hooks/use-visible-poll";
+import { CUSTOMER_BOOKING_REFRESH, useVisiblePoll } from "@/hooks/use-visible-poll";
 import { isActiveBooking } from "@/lib/booking-status-query";
 
 type Update = Pick<WaitingBooking, "riderReleasedAt" | "paymentStatus" | "paymentMethod" | "cancellationReason"> & { id: string; refCode: string; status: BookingStatus; type: "RIDE" | "DELIVERY"; dropoffLabel?: string; updatedAt?: string };
@@ -29,6 +29,17 @@ export function useBookingUpdates<T extends Update>(userId: string, type: string
     baseline.current = null;
     startedAt.current = new Date().toISOString();
   }, [userId, type]);
+  useEffect(() => {
+    if (!userId || !("serviceWorker" in navigator)) return;
+    const worker = navigator.serviceWorker;
+    const pushed = (event: MessageEvent) => {
+      if (event.data?.type === "FETCHIT_PUSH" && event.data.customerId === userId && event.data.category !== "SUPPORT") {
+        window.dispatchEvent(new Event(CUSTOMER_BOOKING_REFRESH));
+      }
+    };
+    worker.addEventListener("message", pushed);
+    return () => worker.removeEventListener("message", pushed);
+  }, [userId]);
   const connection = useVisiblePoll(userId ? `${userId}:${type}` : "", async (signal) => {
       try {
         let bookings: T[];
@@ -70,6 +81,6 @@ export function useBookingUpdates<T extends Update>(userId: string, type: string
         setLastChecked(new Date()); setOffline(false);
         return bookings.some(booking => isActiveBooking(booking.status)) ? undefined : 30000;
       } catch (error) { if (!signal.aborted) setOffline(true); throw error; }
-  });
+  }, undefined, true, CUSTOMER_BOOKING_REFRESH);
   return { lastChecked, offline: offline || connection.status === "reconnecting" || connection.status === "offline" };
 }

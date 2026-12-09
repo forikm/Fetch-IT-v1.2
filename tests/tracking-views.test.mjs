@@ -16,6 +16,7 @@ function load(file, mocks) {
   vm.runInNewContext(compiled, { exports, ...mocks.globals, require(name) {
     if (name === "react/jsx-runtime") return jsx;
     if (name === "@/hooks/use-customer-overlay-history") return { useCustomerOverlayHistory() {} };
+    if (name === "@/hooks/use-booking-route-change") return { useBookingRouteChange: () => ({ latest: null, approved: null }) };
     if (name === "@/lib/customer-booking-ui") return bookingUi;
     if (name === "@/lib/payment-policy") return paymentPolicy;
     if (name === "@/lib/booking-wait") return bookingWait;
@@ -85,7 +86,7 @@ test("ride details show the rider profile, local position, and consolidated safe
     "@/hooks/use-tracking-updates": { useTrackingUpdates() {} },
     "@/hooks/use-ride-location": { useRideLocation(enabled) { trackingEnabled = enabled; return { location: enabled ? local : null, message: "Location enabled" }; } },
   });
-  const booking = { ...ride, rider: { ...ride.rider, phone: "+639171234567", vehiclePlate: "ABC 123", totalDeliveries: 24 } };
+  const booking = { ...ride, pickupLabel: "Magic Lingayen", dropoffLabel: "Baybay Elementary School", matchedBeforeAcceptance: true, paymentMethod: "CASH", rider: { ...ride.rider, phone: "+639171234567", vehiclePlate: "ABC 123", totalDeliveries: 24 } };
   const render = status => nodes(RideTrackingView({ ride: { ...booking, status }, onClose() {}, onUpdated() {} }));
   const tree = render("ACCEPTED");
   assert.equal(trackingEnabled, true);
@@ -95,6 +96,16 @@ test("ride details show the rider profile, local position, and consolidated safe
   assert(tree.some(node => node.type === "dd" && node.props.children === 24));
   assert(tree.some(node => node.type === "a" && node.props.href === "tel:+639171234567"));
   assert(tree.some(node => node.type === "CancelBooking"));
+  const statusIndex = tree.findIndex(node => node.type === "CustomerPickupProgress");
+  const pickupIndex = tree.findIndex(node => node.type === "RidePickupOtp");
+  const mapIndex = tree.findIndex(node => node.type === "LiveTrackingMap");
+  assert(statusIndex >= 0 && statusIndex < pickupIndex && pickupIndex < mapIndex);
+  assert.equal(tree[statusIndex].props.matchedBeforeAcceptance, true);
+  assert(!tree.find(node => node.type === "BookingWaitStatus").props.showPayment);
+  assert(!tree.some(node => node.key === "payment"));
+  assert(tree.slice(mapIndex).some(node => node.type === "dd" && node.props.children === "Magic Lingayen"));
+  const droppedOff = nodes(RideTrackingView({ ride: { ...booking, status: "IN_TRANSIT", customerDropoffConfirmedAt: new Date().toISOString() }, onClose() {}, onUpdated() {} }));
+  assert.equal(droppedOff.find(node => node.key === "payment").props.open, true);
   for (const status of ["PICKED_UP", "IN_TRANSIT", "DELIVERED", "CANCELLED"]) {
     const next = render(status);
     assert(!next.some(node => node.type === "CancelBooking"));
@@ -178,6 +189,7 @@ test("the map draws, moves and removes the customer marker alongside booking mar
       useRef(initial) { const slot = refIndex++; return refs[slot] ??= { current: initial }; },
       useState(initial) { const slot = index++; if (!(slot in states)) states[slot] = initial; return [states[slot], value => { states[slot] = typeof value === "function" ? value(states[slot]) : value; }]; },
       useEffect(effect) { effects.push(effect); },
+      useMemo(factory) { return factory(); },
     },
     "@/lib/customer-map": {
       loadLeaflet: async () => L,
@@ -198,27 +210,28 @@ test("the map draws, moves and removes the customer marker alongside booking mar
   await Promise.resolve();
   assert.equal(mapOptions.zoomSnap, 0);
   render();
-  effects[2]();
+  effects.at(-1)();
   const customer = markers.find(marker => marker.title === "Your current location");
   assert(customer);
   assert.equal(customer.options.fillColor, "#2563eb");
-  assert.equal(customer.map.bounds.length, 3);
-  props.customer = { lat: 14.62, lng: 120.92 };
-  render(); effects[2]();
+  assert.equal(customer.map.bounds.length, 2);
+  props.customer = { lat: 10, lng: 124 };
+  render(); effects.at(-1)();
   assert.equal(customer.position, props.customer);
-  assert.equal(pans, 1);
+  assert.equal(pans, 0);
   drag();
   props.customer = { lat: 14.63, lng: 120.93 };
-  const tracking = render(); effects[2]();
+  const tracking = render(); effects.at(-1)();
   assert.equal(customer.position, props.customer);
-  assert.equal(pans, 1);
+  assert.equal(pans, 0);
   const controls = tracking.props.children.find(node => node?.type === "MapZoomControls");
   controls.props.onRecenter();
-  render(); effects[2]();
-  assert.equal(pans, 2);
+  render(); effects.at(-1)();
+  assert.equal(pans, 0);
+  assert.equal(customer.map.bounds.length, 2);
   assert.equal(markers.length, 3);
   props.customer = null;
-  render(); effects[2]();
+  render(); effects.at(-1)();
   assert.equal(customer.map, null);
   cleanup();
   assert.equal(drag, undefined);

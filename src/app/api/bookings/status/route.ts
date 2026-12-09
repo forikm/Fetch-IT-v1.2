@@ -1,11 +1,12 @@
 import { bookingWithPickupStage, customerBookingEvents } from "@/lib/customer-booking-pickup";
 import { dispatchSelect } from '@/lib/matching-policy';
 import { bookingView, riderSelect } from "@/lib/db-data";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { requireCustomer, CustomerError, customerErrorResponse } from "@/lib/customer-access";
 import { db } from "@/lib/db";
 import { bookingStatusWhere } from "@/lib/booking-status-query";
 import { expireRiderOffers } from "@/lib/dispatch";
+import { requestHasExpired } from "@/lib/job-expiry";
 import { timeBooking, withBookingTelemetry } from "@/lib/booking-telemetry";
 import { bookingAttemptId, bookingAttemptInclude } from "@/lib/booking-create";
 import { omitTicket } from "@/lib/ticket";
@@ -43,24 +44,41 @@ async function get(req: NextRequest) {
     if (attemptId) return await timeBooking("db.booking_attempt_status", () => readAttempt(session.uid, attemptId));
     const ids = [...new Set((req.nextUrl.searchParams.get("ids") ?? "").split(",").filter(Boolean))];
     if (ids.length > 100 || ids.some((id) => id.length > 100)) throw new CustomerError("Too many booking IDs.", 400);
-    await timeBooking("db.expiry", () => expireRiderOffers(db));
     const onlyTracked = req.nextUrl.searchParams.get("onlyTracked") === "1";
+    const includeLocation = onlyTracked && req.nextUrl.searchParams.get("includeLocation") !== "0";
     const bookings = await timeBooking("db.booking_status", () => db.booking.findMany({
       where: bookingStatusWhere(session.uid, ids, onlyTracked),
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 100,
-      select: { dispatch: { select: dispatchSelect },
+      select: { dispatch: { select: { ...dispatchSelect, nextAt: true, workerUntil: true } },
         id: true, refCode: true, type: true, status: true, updatedAt: true,
         paymentMethod: true, paymentStatus: true,
         createdAt: true, cancellationReason: true, scheduledAt: true, dropoffLabel: true, etaMinutes: true, riderId: true,
         totalFare: true, distanceKm: true, fareBreakdown: true,
+        assignmentExpiresAt: true, pickedUpAt: true, customerPaidAt: true, riderReceivedAt: true,
         customerPickupConfirmedAt: true, customerDropoffConfirmedAt: true, matchedAt: true, events: customerBookingEvents,
         rider: { select: riderSelect },
         // Coordinates are needed only while the tracking dialog is open.
-        ...(onlyTracked ? { liveLocation: { select: { lat: true, lng: true, createdAt: true } } } : {}),
+        ...(includeLocation ? { liveLocation: { select: { lat: true, lng: true, createdAt: true } } } : {}),
       },
     }));
-    return privateResult({ bookings: bookings.map(booking => bookingView(bookingWithPickupStage(booking))) });
+    // Do not wait for dispatch maintenance to report a match or acceptance.
+    const now = new Date();
+    if (bookings.some(booking => {
+      const { dispatch } = booking;
+      const matchingDue = (booking.status === "PENDING" || booking.status === "MATCHED") && dispatch &&
+        (dispatch.phase === "SEARCHING" || dispatch.phase === "OFFERED") && dispatch.nextAt <= now &&
+        (!dispatch.workerUntil || dispatch.workerUntil <= now);
+      return matchingDue || requestHasExpired(booking, now) ||
+        (booking.status === "MATCHED" && booking.assignmentExpiresAt && booking.assignmentExpiresAt <= now);
+    })) {
+      after(async () => { await expireRiderOffers(db); });
+    }
+    const views = bookings.map(({ assignmentExpiresAt: _offerEnd, pickedUpAt: _pickup, customerPaidAt: _customerPaid, riderReceivedAt: _riderPaid, dispatch, ...booking }) => {
+      const matching = dispatch && { phase: dispatch.phase, attempts: dispatch.attempts, pickupEtaSeconds: dispatch.pickupEtaSeconds, ranking: dispatch.ranking };
+      return bookingView(bookingWithPickupStage({ ...booking, dispatch: matching }));
+    });
+    return privateResult({ bookings: views });
   } catch (error) { return customerErrorResponse(error); }
 }
 export const GET = withBookingTelemetry("status", get);

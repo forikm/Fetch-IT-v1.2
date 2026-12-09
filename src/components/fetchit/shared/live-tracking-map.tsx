@@ -12,6 +12,7 @@ import type { CircleMarker, Map } from "leaflet";
 import { addEndpointMarker, attachTrackpadZoom, createCustomerMap, loadLeaflet } from "@/lib/customer-map";
 
 type Point = { lat: number; lng: number };
+const ROAD_ATTRIBUTION = '<a href="https://openrouteservice.org/">© openrouteservice / HeiGIT</a>';
 
 export function LiveTrackingMap({
   pickup,
@@ -95,7 +96,15 @@ export function LiveTrackingMap({
 
   const currentPath = useMemo(() => currentRoute?.map(([lng, lat]) => ({ lat, lng })), [currentRoute]);
   const proposedPath = useMemo(() => proposedRoute?.map(([lng, lat]) => ({ lat, lng })), [proposedRoute]);
-  const road = useRoadRoute(mapRef, ready, pickup, dropoff, [rider, customer, ...(proposedPath ?? [])], mapVersion, vehicleClass, manuallyPanned, routeColor, currentPath);
+  const road = useRoadRoute(mapRef, ready, pickup, dropoff, [rider, ...(proposedPath ?? [])], mapVersion, vehicleClass, manuallyPanned, routeColor, currentPath);
+
+  const hasRoad = road.path.length > 1;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !hasRoad) return;
+    map.attributionControl.addAttribution(ROAD_ATTRIBUTION);
+    return () => { map.attributionControl.removeAttribution(ROAD_ATTRIBUTION); };
+  }, [hasRoad, mapVersion]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -112,7 +121,7 @@ export function LiveTrackingMap({
     if (!map || !L) return;
     manuallyPanned.current = false;
     setShowRecenter(false);
-    const points = [pickup, dropoff, ...road.path, ...(proposedPath ?? []), rider, customer].filter(point => point !== null);
+    const points = [pickup, dropoff, ...road.path, ...(proposedPath ?? []), rider].filter(point => point !== null);
     map.fitBounds(L.latLngBounds(points), { padding: [32, 32], maxZoom: 16 });
   }
 
@@ -146,12 +155,8 @@ export function LiveTrackingMap({
       customerMarkerRef.current = L.circleMarker(customer, {
         radius: 8, color: "#ffffff", weight: 3, fillColor: "#2563eb", fillOpacity: 1,
       }).addTo(map).bindTooltip("Your current location");
-      if (!manuallyPanned.current) recenterMap();
-    } else {
-      customerMarkerRef.current.setLatLng(customer);
-      if (!manuallyPanned.current && !map.getBounds().contains(customer)) map.panTo(customer);
-    }
-  }, [ready, mapVersion, customer?.lat, customer?.lng, pickup.lat, pickup.lng, dropoff.lat, dropoff.lng]);
+    } else customerMarkerRef.current.setLatLng(customer);
+  }, [ready, mapVersion, customer?.lat, customer?.lng]);
 
   if (failed) {
     return (

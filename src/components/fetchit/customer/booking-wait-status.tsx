@@ -69,7 +69,8 @@ export function BookingWaitStatus({ booking, updatesPaused = false, onUpdated, o
       {!paused && "deadline" in feedback && <p className="text-xs text-muted-foreground">{feedback.deadline}</p>}
       {!showPayment && actions}
     </BookingFeedbackCard>}
-    {accepted && <BookingFeedbackCard title={booking.type === "RIDE" ? "Driver accepted" : "Rider accepted"} icon={CircleCheck} />}
+    {accepted && <BookingFeedbackCard title={booking.type === "RIDE" ? "Driver accepted" : "Rider accepted"} icon={CircleCheck}
+      label={booking.matchedBeforeAcceptance ? (booking.type === "RIDE" ? "Driver matched ✓" : "Rider matched ✓") : undefined} />}
     {ended && showPayment && <BookingFeedbackCard title={ended.title} message={ended.message} icon={ended.refunded ? Undo2 : AlertTriangle} tone={ended.refunded ? undefined : "warning"}>
       {payment && <div className="space-y-1 border-t pt-3 text-sm">
         {payment.kind === "cash" ? <p className="font-medium">{payment.label}</p> : <>

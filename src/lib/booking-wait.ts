@@ -6,7 +6,7 @@ export const LONG_BOOKING_WAIT_MS = 3 * 60_000;
 export type WaitingBooking = {
   id: string; type: BookingType; status: BookingStatus; createdAt: string;
   scheduledAt?: string | null; dispatch?: { phase: string } | null;
-  riderReleasedAt?: string | null; cancellationReason?: string | null;
+  riderReleasedAt?: string | null; matchedBeforeAcceptance?: boolean; cancellationReason?: string | null;
   paymentMethod?: string; paymentStatus?: PaymentStatus; totalFare?: number;
 };
 
