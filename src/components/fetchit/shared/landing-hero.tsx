@@ -71,10 +71,17 @@ export function LandingHero({ mode, onModeChange, onBook, onSignIn, onSignUp, on
   </defs></svg>
     <section className={styles["hero"]} aria-labelledby="hero-title">
       <div className={styles["hero-copy"]}>
-        <div className={styles["eyebrow"]}><span></span> FETCH-IT · PANGASINAN</div>
-        <h1 id="hero-title">Deliveries<br />and <span>rides.</span></h1>
-        <p className={styles["intro"]}>Book and track your delivery or ride in Pangasinan.</p>
-        <div className={styles["service-picker"]} role="group" aria-label="Select service"><button type="button" className={cn(styles.service, mode === "delivery" && styles.selected)} onClick={() => onModeChange("delivery")} aria-pressed={mode === "delivery"}><svg><use href="#fi-landing-box"/></svg>Delivery</button><button type="button" className={cn(styles.service, mode === "ride" && styles.selected)} onClick={() => onModeChange("ride")} aria-pressed={mode === "ride"}><svg><use href="#fi-landing-car"/></svg>Ride</button></div>
+        <p className={styles.eyebrow}><span aria-hidden="true" />Serving Pangasinan</p>
+        <h1 id="hero-title">Fetch<span>-It</span></h1>
+        <p className={styles.intro}>Book a ride or send a package.</p>
+        <div className={styles["service-picker"]} role="group" aria-label="Select service">
+          <button type="button" className={styles.service} data-service="delivery" onClick={() => onModeChange("delivery")} aria-pressed={mode === "delivery"}>
+            <svg aria-hidden="true"><use href="#fi-landing-box" /></svg>Delivery
+          </button>
+          <button type="button" className={styles.service} data-service="ride" onClick={() => onModeChange("ride")} aria-pressed={mode === "ride"}>
+            <svg aria-hidden="true"><use href="#fi-landing-car" /></svg>Ride
+          </button>
+        </div>
         <div className={styles["hero-actions"]}><button type="button" className={styles["primary-button"]} onClick={() => onBook(mode)}><span>{mode === "ride" ? "Book a ride" : "Book a delivery"}</span><svg><use href="#fi-landing-arrow"/></svg></button>{signedIn ? <a className={styles["how-button"]} href="#how-it-works">How it works</a> : <button type="button" className={styles["how-button"]} onClick={() => onSignUp(mode)}>Create account</button>}</div>
         <div className={styles["trust-line"]}><div className={styles["trust-check"]}><svg><use href="#fi-landing-check"/></svg></div><span>Pickup and drop-off on land within Pangasinan.</span></div>
       </div>
