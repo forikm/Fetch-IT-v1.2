@@ -208,6 +208,10 @@ test("completion reminders name the driver and can be dismissed", () => {
   reminderRate.props.onClick();
   tree = render();
   assert(tree.some(node => node.type === "DialogTitle" && node.props.children === "Rate Ramerto Santos"));
+  assert(tree.some(node => node.type === "DialogDescription" && node.props.children === "Passenger ride · FIT-1"));
+  h.reset();
+  const deliveryDialog = nodes(BookingActions({ booking: { ...booking, type: "DELIVERY" }, completionReminder: true }));
+  assert(deliveryDialog.some(node => node.type === "DialogDescription" && node.props.children === "Delivery · FIT-1"));
   tree.find(node => node.type === "Button" && node.props.children === "Dismiss").props.onClick();
   assert.equal(dismissed, 1);
 });
@@ -264,12 +268,13 @@ test("the new-booking gate checks saved ratings before showing the booking form 
   const render = () => { h.reset(); return nodes(BookingRatingGate(props)); };
   assert(!render().some(node => node.type === "BookingForm"));
   h.effects(); await flush();
-  for (const [id, name] of [["first", "Ramon Reyes"], ["second", "Ramerto Santos"]]) {
+  for (const [id, name, label] of [["first", "Ramon Reyes", "Delivery · FIT-1"], ["second", "Ramerto Santos", "Passenger ride · RIDE-2"]]) {
     const tree = render();
     assert(!tree.some(node => node.type === "BookingForm"));
     const form = tree.find(node => node.type === "BookingRatingForm");
     assert.equal(form.props.bookingId, id);
     assert(tree.some(node => node.type === "h3" && node.props.children.join("") === "Rate " + name));
+    assert(tree.some(node => node.type === "p" && Array.isArray(node.props.children) && node.props.children.join("") === label));
     form.props.onRated();
     render(); h.effects(); await flush();
   }

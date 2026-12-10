@@ -26,6 +26,7 @@ export function BookingActions({ booking, readOnly = false, completionReminder =
   const offlineAccess = useAppStore(state => state.offlineAccess);
   const unavailable = readOnly || !online || offlineAccess;
   const rateRider = "Rate " + (booking.rider?.name.trim() || (booking.type === "RIDE" ? "your driver" : "your rider"));
+  const ratingService = booking.type === "RIDE" ? "Passenger ride" : booking.type === "DELIVERY" ? "Delivery" : null;
   const showPayment = !hidePayment && customerPaymentVisible(booking.type, booking.status, booking.customerDropoffConfirmedAt);
   const [paymentStatus, setPaymentStatus] = useState<string | null>(null);
   const [dialog, setDialog] = useState<"review" | "help" | null>(null);
@@ -124,7 +125,7 @@ export function BookingActions({ booking, readOnly = false, completionReminder =
       <DialogContent data-service-kind={dialog === "review" ? booking.type : undefined} className={`sm:max-w-lg max-h-[90vh] overflow-y-auto ${dialog === "review" && booking.type ? "service-surface" : ""}`}>
         <DialogHeader>
           <DialogTitle>{dialog === "review" ? rateRider : "Booking help"}</DialogTitle>
-          <DialogDescription>{booking.refCode}</DialogDescription>
+          <DialogDescription>{dialog === "review" && ratingService ? `${ratingService} · ${booking.refCode}` : booking.refCode}</DialogDescription>
         </DialogHeader>
         {dialog === "review" && <BookingRatingForm key={booking.id} bookingId={booking.id} service={booking.type} unavailable={unavailable} onRated={markRated} />}
         {dialog === "review" && rated && <Button type="button" variant="outline" onClick={closeDialog}>Done</Button>}

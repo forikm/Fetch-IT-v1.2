@@ -58,7 +58,8 @@ export function BookingRatingGate({ connected, revision, onRated, children }: {
         : booking && <section data-service-kind={booking.type} aria-label="Required booking rating" className="service-surface space-y-4 rounded-xl border p-4">
           <div>
             <h3 className="service-ink font-semibold">Rate {booking.rider?.name.trim() || (booking.type === "RIDE" ? "your driver" : "your rider")}</h3>
-            <p className="mt-1 text-sm text-muted-foreground">{booking.refCode} · Your first rating for this {booking.type === "RIDE" ? "driver" : "rider"} is required to continue booking.</p>
+            <p className="mt-1 text-sm text-muted-foreground">{booking.type === "RIDE" ? "Passenger ride" : "Delivery"} · {booking.refCode}</p>
+            <p className="mt-2 text-sm text-muted-foreground">Your first rating for this {booking.type === "RIDE" ? "driver" : "rider"} is required before you can book again.</p>
           </div>
           <BookingRatingForm key={booking.id} bookingId={booking.id} service={booking.type} unavailable={!connected} onRated={saved} />
         </section>}
