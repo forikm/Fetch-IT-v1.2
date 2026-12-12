@@ -8,11 +8,17 @@ import { useRoadRoute } from "@/hooks/use-road-route";
 import { MapZoomControls } from "./map-zoom-controls";
 import { RoadRouteStatus } from "./road-route-status";
 import { MapPinOff } from "lucide-react";
-import type { CircleMarker, Map } from "leaflet";
+import type { CircleMarker, FitBoundsOptions, Map } from "leaflet";
 import { addEndpointMarker, attachTrackpadZoom, createCustomerMap, loadLeaflet } from "@/lib/customer-map";
 
 type Point = { lat: number; lng: number };
 const ROAD_ATTRIBUTION = '<a href="https://openrouteservice.org/">© openrouteservice / HeiGIT</a>';
+
+const previewFit: FitBoundsOptions = { padding: [32, 32], maxZoom: 16 };
+// Leave room inside the map for the zoom controls and location banner.
+const trackingFit: FitBoundsOptions = {
+  paddingTopLeft: [32, 32], paddingBottomRight: [82, 74], maxZoom: 16, animate: false,
+};
 
 export function LiveTrackingMap({
   pickup,
@@ -39,6 +45,7 @@ export function LiveTrackingMap({
   routeColor?: string;
   className?: string;
 }) {
+  const fitOptions = preview || !showLiveStatus ? previewFit : trackingFit;
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
   const riderMarkerRef = useRef<CircleMarker | null>(null);
@@ -77,7 +84,7 @@ export function LiveTrackingMap({
         leaflet.current = L;
         addEndpointMarker(L, map, pickup, "Pickup", "#16a34a", "A");
         addEndpointMarker(L, map, dropoff, "Drop-off", "#dc2626", "B");
-        map.fitBounds(L.latLngBounds([pickup, dropoff]), { padding: [32, 32], maxZoom: 16 });
+        map.fitBounds(L.latLngBounds([pickup, dropoff]), fitOptions);
         setMapVersion(value => value + 1);
         setReady(true);
       })
@@ -92,11 +99,11 @@ export function LiveTrackingMap({
       mapRef.current = null;
       leaflet.current = null;
     };
-  }, [pickup.lat, pickup.lng, dropoff.lat, dropoff.lng, attempt, preview]);
+  }, [pickup.lat, pickup.lng, dropoff.lat, dropoff.lng, attempt, preview, fitOptions]);
 
   const currentPath = useMemo(() => currentRoute?.map(([lng, lat]) => ({ lat, lng })), [currentRoute]);
   const proposedPath = useMemo(() => proposedRoute?.map(([lng, lat]) => ({ lat, lng })), [proposedRoute]);
-  const road = useRoadRoute(mapRef, ready, pickup, dropoff, [rider, ...(proposedPath ?? [])], mapVersion, vehicleClass, manuallyPanned, routeColor, currentPath);
+  const road = useRoadRoute(mapRef, ready, pickup, dropoff, [rider, ...(proposedPath ?? [])], mapVersion, vehicleClass, manuallyPanned, routeColor, currentPath, fitOptions);
 
   const hasRoad = road.path.length > 1;
   useEffect(() => {
@@ -111,9 +118,9 @@ export function LiveTrackingMap({
     const L = leaflet.current;
     if (!ready || !map || !L || !proposedPath?.length) return;
     const alternative = L.polyline(proposedPath, { color: "#be7800", weight: 6, dashArray: "10 7", interactive: false }).addTo(map);
-    if (!manuallyPanned.current) map.fitBounds(alternative.getBounds().extend(pickup).extend(dropoff), { padding: [32, 32], maxZoom: 16 });
+    if (!manuallyPanned.current) map.fitBounds(alternative.getBounds().extend(pickup).extend(dropoff), fitOptions);
     return () => { alternative.remove(); };
-  }, [ready, mapVersion, proposedPath, pickup.lat, pickup.lng, dropoff.lat, dropoff.lng]);
+  }, [ready, mapVersion, proposedPath, fitOptions, pickup.lat, pickup.lng, dropoff.lat, dropoff.lng]);
 
   function recenterMap() {
     const map = mapRef.current;
@@ -122,7 +129,7 @@ export function LiveTrackingMap({
     manuallyPanned.current = false;
     setShowRecenter(false);
     const points = [pickup, dropoff, ...road.path, ...(proposedPath ?? []), rider].filter(point => point !== null);
-    map.fitBounds(L.latLngBounds(points), { padding: [32, 32], maxZoom: 16 });
+    map.fitBounds(L.latLngBounds(points), fitOptions);
   }
 
   useEffect(() => {
