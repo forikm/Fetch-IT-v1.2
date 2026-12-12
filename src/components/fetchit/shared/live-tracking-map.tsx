@@ -168,7 +168,7 @@ export function LiveTrackingMap({
 
   return (
     <div className={`relative ${className}`}>
-      <div ref={containerRef} className="absolute inset-0 z-0" />
+      <div ref={containerRef} className="absolute inset-0 z-0 [&:has(.gm-style)_.leaflet-bottom.leaflet-right]:top-0! [&:has(.gm-style)_.leaflet-bottom.leaflet-right]:bottom-auto!" />
       {!ready && (
         <div className="absolute inset-0 grid place-items-center bg-muted/50">
           <FetchItLoader className="h-6 w-6 text-primary" />
@@ -177,7 +177,7 @@ export function LiveTrackingMap({
       {ready && !preview && <MapZoomControls onRecenter={showRecenter ? recenterMap : undefined} onZoomIn={() => { const map = mapRef.current; if (map) map.zoomIn(); }} onZoomOut={() => { const map = mapRef.current; if (map) map.zoomOut(); }} />}
       {ready && <RoadRouteStatus loading={road.loading} error={road.error} warnings={road.warnings} onRetry={road.retry} />}
       {ready && !preview && showLiveStatus && !rider && (
-        <div className="pointer-events-none absolute bottom-3 left-3 right-20 w-auto rounded-full border bg-card/95 px-3 py-1.5 text-center text-xs font-medium shadow-sm [overflow-wrap:anywhere]">
+        <div className="pointer-events-none absolute bottom-7 left-3 right-20 w-auto rounded-full border bg-card/95 px-3 py-1.5 text-center text-xs font-medium shadow-sm [overflow-wrap:anywhere]">
           Waiting for a location update…
         </div>
       )}
