@@ -1,9 +1,8 @@
 import type { Map, MapOptions } from "leaflet";
-import { GEOAPIFY_ATTRIBUTION, geoapifyKey, type Coordinates } from "@/lib/geoapify";
+import type { Coordinates } from "@/lib/geoapify";
+import { attachBaseMap } from "@/lib/map-basemap";
 
 type Leaflet = typeof import("leaflet");
-const OSM_ATTRIBUTION = '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a> contributors';
-const GEOAPIFY_MAP_ATTRIBUTION = `Powered by ${GEOAPIFY_ATTRIBUTION} · <a href="https://openmaptiles.org/">© OpenMapTiles</a> · ${OSM_ATTRIBUTION}`;
 
 export function loadLeaflet() {
   return import("leaflet");
@@ -17,13 +16,8 @@ export function createCustomerMap(
   options?: MapOptions,
 ) {
   const map = L.map(container, { scrollWheelZoom: false, maxZoom: 19, ...options }).setView(center, zoom);
-  const tileUrl = geoapifyKey
-    ? `https://maps.geoapify.com/v1/tile/osm-bright/{z}/{x}/{y}.png?apiKey=${encodeURIComponent(geoapifyKey)}`
-    : "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-  const tiles = L.tileLayer(tileUrl, {
-    maxZoom: 19,
-    attribution: geoapifyKey ? GEOAPIFY_MAP_ATTRIBUTION : OSM_ATTRIBUTION,
-  }).addTo(map);
+  const tiles = map;
+  attachBaseMap(L, map, undefined, () => tiles.fire("tileload"));
   const observer = new ResizeObserver(() => {
     if (container.clientWidth && container.clientHeight) map.invalidateSize({ debounceMoveend: true });
   });
