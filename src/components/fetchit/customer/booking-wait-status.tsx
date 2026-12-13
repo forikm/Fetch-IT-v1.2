@@ -30,7 +30,7 @@ export function BookingWaitStatus({ booking, updatesPaused = false, onUpdated, o
   const waiting = isAwaitingAcceptance(booking.status);
   const ended = cancelledBookingFeedback(booking);
   const payment = bookingPaymentFeedback(booking);
-  const refundAvailable = payment?.kind === "online" && booking.paymentStatus === "PAID" && booking.totalFare !== undefined;
+  const refundAvailable = payment?.kind === "online" && booking.paymentStatus === "PAID";
   const accepted = showAccepted && booking.status === "ACCEPTED";
   const person = booking.type === "RIDE" ? "driver" : "rider";
   useEffect(() => {
@@ -47,9 +47,9 @@ export function BookingWaitStatus({ booking, updatesPaused = false, onUpdated, o
   const totalFare = booking.totalFare;
   const showPaymentCard = showPayment && payment && totalFare !== undefined &&
     (waiting || booking.status === "ACCEPTED" || !!ended);
-  const actions = feedback && (onCancelled || showReplacementChoice) && <div className={`${styles.actions} grid gap-2 ${showPayment ? "[&>button]:w-full" : "sm:flex sm:flex-wrap"}`}>
+  const actions = (feedback || accepted) && (onCancelled || showReplacementChoice) && <div className={`${styles.actions} grid gap-2 ${showPayment ? "[&>button]:w-full" : "sm:flex sm:flex-wrap"}`}>
     {showReplacementChoice && <Button type="button" className="min-h-12" onClick={() => setAcknowledgedRelease(booking.riderReleasedAt ?? null)}>Keep looking</Button>}
-    {onCancelled && <CancelBooking bookingId={booking.id} readOnly={readOnly || offlineAccess} refundAmount={refundAvailable ? totalFare : undefined} onCancelled={update => { onUpdated(update); onCancelled(); }} />}
+    {onCancelled && <CancelBooking booking={booking} readOnly={readOnly || offlineAccess} onCancelled={update => { onUpdated(update); onCancelled(); }} />}
   </div>;
 
   if (!feedback && !accepted && !(ended && showPayment) && !showPaymentCard) return null;
@@ -86,6 +86,6 @@ export function BookingWaitStatus({ booking, updatesPaused = false, onUpdated, o
       <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 text-sm font-semibold"><Wallet className="size-4" aria-hidden="true" /> Payment</h3><strong className="text-xl font-semibold tabular-nums">{formatPeso(totalFare)}</strong></div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 text-sm"><span className={payment.kind === "online" ? `${styles.paid} font-medium` : "font-medium"}>{payment.label}</span><span className="text-muted-foreground">{payment.method}</span></div>
     </section>}
-    {showPayment && actions}
+    {(showPayment || !feedback) && actions}
   </>;
 }

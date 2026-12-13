@@ -19,7 +19,7 @@ import { BookingActions } from "../shared/booking-actions";
 import { RidePickupOtp } from "./ride-pickup-otp";
 import { CancelBooking } from "../shared/cancel-booking";
 import { useRideLocation } from "@/hooks/use-ride-location";
-import { customerPaymentVisible, isDemoPayment } from "@/lib/payment-policy";
+import { customerPaymentVisible } from "@/lib/payment-policy";
 import { useBookingRouteChange } from "@/hooks/use-booking-route-change";
 import { RouteChangeRequest } from "./route-change-request";
 
@@ -96,8 +96,7 @@ export function RideTrackingView({ ride, onClose, onUpdated, onCancelled, readOn
         {status !== "CANCELLED" && <BookingTimeline status={status} type="RIDE" confirmations={ride} pickupStage={ride.pickupStage} hideStatus />}
         {ride.rider?.totalDeliveries != null && <dl className="flex justify-between text-sm"><dt>Driver’s completed bookings</dt><dd>{ride.rider.totalDeliveries}</dd></dl>}
         {!showPayment && <BookingActions booking={ride} readOnly={readOnly} hidePayment={hasPaymentSummary} />}
-        {status === "ACCEPTED" && <CancelBooking bookingId={ride.id} readOnly={readOnly}
-          refundAmount={ride.paymentStatus === "PAID" && ride.paymentMethod && isDemoPayment(ride.paymentMethod) ? ride.totalFare : undefined}
+        {status === "ACCEPTED" && <CancelBooking booking={ride} readOnly={readOnly}
           onCancelled={update => { onUpdated(update); onCancelled?.(); }} />}
         <Button variant="outline" className="w-full" onClick={onClose}>Back to bookings</Button></div>
       </details>

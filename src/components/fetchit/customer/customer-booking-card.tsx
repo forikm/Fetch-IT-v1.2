@@ -80,7 +80,7 @@ export function CustomerBookingCard({ booking, readOnly, onTrack, onRefresh, onR
             {!finished && booking.etaMinutes != null && <Stat label={routeTimeLabel(booking.type)} value={`About ${booking.etaMinutes} min`} icon={<Clock className="h-4 w-4" />} />}
           </div>
           {booking.status !== "CANCELLED" && <BookingTimeline status={booking.status} type={booking.type} confirmations={booking} pickupStage={booking.pickupStage} scheduled={scheduled} hideStatus />}
-          {canCancel && !isAwaitingAcceptance(booking.status) && <CancelBooking bookingId={booking.id} readOnly={readOnly} onCancelled={onRefresh} />}
+          {canCancel && !isAwaitingAcceptance(booking.status) && <CancelBooking booking={booking} readOnly={readOnly} onCancelled={update => { onUpdated(update); onRefresh(); }} />}
         </div>
       </details>
       <details className="border-t"><summary className="min-h-12 cursor-pointer py-3 text-sm font-medium">{customerPaymentVisible(booking.type, booking.status, booking.customerDropoffConfirmedAt) ? "Payment & booking help" : "Booking help"}</summary><BookingActions booking={booking} readOnly={readOnly} /></details>

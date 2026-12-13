@@ -114,24 +114,81 @@ test("ride details show the rider profile, local position, and consolidated safe
   }
 });
 
-test("cancellation submits My driver asked me to cancel as the saved reason", async () => {
-  const states = [], pending = { current: false };
+function cancellationForm(booking, result) {
+  const states = [], pending = { current: false }, toasts = [];
   let index = 0, submitted, cancelled = 0;
   const { CancelBooking } = load("../src/components/fetchit/shared/cancel-booking.tsx", {
-    react: { useRef: () => pending, useState(initial) { const slot = index++; if (!(slot in states)) states[slot] = initial; return [states[slot], value => { states[slot] = value; }]; } },
+    react: {
+      useEffect() {}, useRef: () => pending,
+      useState(initial) { const slot = index++; if (!(slot in states)) states[slot] = initial; return [states[slot], value => { states[slot] = value; }]; },
+    },
     "@/hooks/use-online-status": { useOnlineStatus: () => true },
+    "@/hooks/use-toast": { toast: message => toasts.push(message) },
     "@/lib/customer-request": { customerResponse: async response => response },
-    globals: { fetch: async (url, options) => { submitted = { url, body: JSON.parse(options.body) }; return {}; } },
+    globals: { Error, fetch: async (url, options) => {
+      submitted = { url, body: JSON.parse(options.body) };
+      if (result instanceof Error) throw result;
+      return result;
+    } },
   });
-  const render = () => { index = 0; return nodes(CancelBooking({ bookingId: ride.id, onCancelled: () => cancelled++ })); };
-  let tree = render();
-  assert(tree.some(node => node.type === "option" && node.props.children === "My driver asked me to cancel"));
-  tree.find(node => node.type === "select").props.onChange({ target: { value: "My driver asked me to cancel" } });
-  tree = render();
-  await tree.find(node => node.type === "form").props.onSubmit({ preventDefault() {} });
-  assert.equal(submitted.url, `/api/bookings/${ride.id}/cancel`);
-  assert.equal(submitted.body.reason, "My driver asked me to cancel");
-  assert.equal(cancelled, 1);
+  function render() {
+    index = 0;
+    return nodes(CancelBooking({ booking, onCancelled: () => cancelled++ }));
+  }
+  async function submit(reason) {
+    render().find(node => node.type === "select").props.onChange({ target: { value: reason } });
+    await render().find(node => node.type === "form").props.onSubmit({ preventDefault() {} });
+    return { submitted, cancelled };
+  }
+  return { render, submit, toasts };
+}
+
+test("cash and unpaid bookings use ordinary cancellation and preserve the selected reason", async () => {
+  for (const paymentMethod of ["CASH", "DEMO_GCASH"]) {
+    const booking = { id: ride.id, paymentMethod, paymentStatus: paymentMethod === "CASH" ? "PAID" : "PENDING" };
+    const form = cancellationForm(booking, { booking: { ...booking, status: "CANCELLED" } });
+    const tree = form.render();
+    assert(tree.some(node => node.type === "Button" && node.props.children === "Cancel booking"));
+    assert(tree.some(node => node.type === "option" && node.props.children === "My driver asked me to cancel"));
+    const { submitted, cancelled } = await form.submit("My driver asked me to cancel");
+    assert.equal(submitted.url, "/api/bookings/" + ride.id + "/cancel");
+    assert.equal(submitted.body.reason, "My driver asked me to cancel");
+    assert.equal(cancelled, 1);
+    assert.equal(form.toasts.length, 0);
+  }
+});
+
+test("paid online cancellations show one confirmed refund popup and preserve booking restrictions", async () => {
+  for (const [paymentMethod, cancellationPolicy, variant, restriction] of [
+    ["DEMO_GCASH", null, "success", null],
+    ["DEMO_MAYA", { consecutiveCancellations: 2 }, "warning", /One more in a row pauses new bookings/],
+    ["DEMO_BANK", { pausedUntil: "2026-12-13T12:30:00Z" }, "paused", /30-minute pause ends/],
+  ]) {
+    const booking = { id: ride.id, paymentMethod, paymentStatus: "PAID", totalFare: 60 };
+    const form = cancellationForm(booking, { booking: { ...booking, status: "CANCELLED", paymentStatus: "REFUNDED" }, cancellationPolicy });
+    const tree = form.render();
+    assert(tree.some(node => node.type === "Button" && node.props.children === "Refund and cancel"));
+    assert(tree.some(node => node.type === "DialogTitle" && node.props.children === "Refund and cancel?"));
+    assert(tree.some(node => node.type === "Button" && node.props.type === "submit" && node.props.children === "Refund and cancel"));
+    assert.equal((await form.submit("Plans changed")).cancelled, 1);
+    assert.equal(form.toasts.length, 1);
+    const [popup] = form.toasts;
+    assert.equal(popup.title, "Simulated refund successful");
+    assert.equal(popup.variant, variant);
+    assert.match(popup.description, /₱60 refunded.*Booking cancelled.*No money was charged/);
+    if (restriction) assert.match(popup.description, restriction);
+  }
+});
+
+test("failed cancellations and unconfirmed refunds never announce refund success", async () => {
+  const booking = { id: ride.id, paymentMethod: "DEMO_GCASH", paymentStatus: "PAID", totalFare: 60 };
+  const rejected = cancellationForm(booking, new Error("Booking status changed."));
+  assert.equal((await rejected.submit("Plans changed")).cancelled, 0);
+  assert(rejected.render().some(node => node.props?.role === "alert" && node.props.children === "Booking status changed."));
+  assert.equal(rejected.toasts.length, 0);
+  const pending = cancellationForm(booking, { booking: { ...booking, status: "CANCELLED", paymentStatus: "PAID" } });
+  await pending.submit("Plans changed");
+  assert.equal(pending.toasts.length, 0);
 });
 
 test("device location updates and permission failure clear the marker and stop watching on close", () => {
