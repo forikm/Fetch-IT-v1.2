@@ -12,6 +12,7 @@ function load(file, dependencies = {}, env = {}) {
   vm.runInNewContext(outputText, {
     exports, Date, Buffer, process: { env },
     require(name) {
+      if (name === './qa-dispatch') return require('./qa-dispatch.cjs');
       if (!Object.hasOwn(dependencies, name)) throw Error('Unexpected import ' + name);
       return dependencies[name];
     },
