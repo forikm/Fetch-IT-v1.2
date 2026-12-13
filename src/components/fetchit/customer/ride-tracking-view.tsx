@@ -72,7 +72,7 @@ export function RideTrackingView({ ride, onClose, onUpdated, onCancelled, readOn
       </details>}
       <section aria-label="Trip map" className="space-y-2">
         <RouteChangeRequest change={routeChange} disabled={paused} vehicleClass={ride.vehicleClass}/>
-        <div className="relative h-[clamp(13rem,36dvh,19rem)] overflow-hidden rounded-2xl border sm:h-80"><LiveTrackingMap showLiveStatus={active} vehicleClass={ride.vehicleClass} routeColor={RIDE_ROUTE_COLOR} key={ride.id} pickup={{lat:ride.pickupLat,lng:ride.pickupLng}} dropoff={{lat:ride.dropoffLat,lng:ride.dropoffLng}} rider={active && location ? {lat:location.lat,lng:location.lng} : null} customer={customerLocation} currentRoute={routeChange.latest?.currentRoute?.coordinates ?? routeChange.approved?.route.coordinates} proposedRoute={routeChange.latest?.status === 'PENDING' ? routeChange.latest.route.coordinates : undefined} className="absolute inset-0 h-full w-full border-0 rounded-none" /></div>
+        <div className="relative h-[clamp(13rem,36dvh,19rem)] overflow-hidden rounded-2xl border sm:h-80"><LiveTrackingMap showLiveStatus={active} vehicleClass={ride.vehicleClass} routeColor={RIDE_ROUTE_COLOR} key={ride.id} pickup={{lat:ride.pickupLat,lng:ride.pickupLng}} dropoff={{lat:ride.dropoffLat,lng:ride.dropoffLng}} rider={active && location ? {lat:location.lat,lng:location.lng} : null} riderName={ride.rider?.name} customer={customerLocation} currentRoute={routeChange.latest?.currentRoute?.coordinates ?? routeChange.approved?.route.coordinates} proposedRoute={routeChange.latest?.status === 'PENDING' ? routeChange.latest.route.coordinates : undefined} className="absolute inset-0 h-full w-full border-0 rounded-none" /></div>
         {active && paused && <p role="status" className="text-sm font-medium text-amber-800 dark:text-amber-200">Live map paused.</p>}
         <details className="group border-b text-sm">
           <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 py-2 [&::-webkit-details-marker]:hidden">
@@ -84,7 +84,6 @@ export function RideTrackingView({ ride, onClose, onUpdated, onCancelled, readOn
               <div><dt className="text-xs text-muted-foreground">A · Pickup</dt><dd className="[overflow-wrap:anywhere]">{ride.pickupLabel}</dd></div>
               <div><dt className="text-xs text-muted-foreground">B · Drop-off</dt><dd className="[overflow-wrap:anywhere]">{ride.dropoffLabel}</dd></div>
             </dl>
-            {((active && location) || customerLocation) && <p className="text-xs text-muted-foreground">{active && location && "Orange dot · Driver"}{active && location && customerLocation && "  /  "}{customerLocation && "Blue dot · You"}</p>}
             {active && !paused && location?.createdAt && <p className="text-xs text-muted-foreground">{locationUpdateLabel(location.createdAt, Date.now(), "RIDE")}</p>}
             {locationMessage && !customerLocation && <p role="status">{locationMessage}</p>}
             {canRetryLocation && <Button type="button" variant="outline" className="min-h-12" onClick={retryLocation}>Retry my location</Button>}

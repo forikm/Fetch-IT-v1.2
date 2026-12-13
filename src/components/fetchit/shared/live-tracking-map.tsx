@@ -24,6 +24,7 @@ export function LiveTrackingMap({
   pickup,
   dropoff,
   rider,
+  riderName,
   customer = null,
   preview = false,
   showLiveStatus = true,
@@ -36,6 +37,7 @@ export function LiveTrackingMap({
   pickup: Point;
   dropoff: Point;
   rider: Point | null;
+  riderName?: string | null;
   customer?: Point | null;
   preview?: boolean;
   showLiveStatus?: boolean;
@@ -45,6 +47,8 @@ export function LiveTrackingMap({
   routeColor?: string;
   className?: string;
 }) {
+  const name = riderName?.trim();
+  const riderLabel = name ? `Rider: ${name}` : "Rider";
   const fitOptions = preview || !showLiveStatus ? previewFit : trackingFit;
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<Map | null>(null);
@@ -141,13 +145,24 @@ export function LiveTrackingMap({
       riderMarkerRef.current = null;
       return;
     }
-    if (!riderMarkerRef.current) {
+    const marker = riderMarkerRef.current;
+    if (marker) {
+      marker.setLatLng(rider);
+      const label = marker.getTooltip()?.getContent();
+      if (label instanceof HTMLElement && label.textContent !== riderLabel) {
+        label.textContent = riderLabel;
+        marker.setTooltipContent(label);
+      }
+    } else {
+      const label = document.createElement("span");
+      label.className = "block max-w-40 whitespace-normal wrap-anywhere text-center";
+      label.textContent = riderLabel;
       riderMarkerRef.current = L.circleMarker(rider, {
         radius: 8, color: "#ffffff", weight: 2, fillColor: "#f97316", fillOpacity: 1,
-      }).addTo(map).bindTooltip("Your rider");
-    } else riderMarkerRef.current.setLatLng(rider);
+      }).bindTooltip(label, { permanent: true, direction: "top", offset: [0, -10], opacity: 1 }).addTo(map);
+    }
     if (!manuallyPanned.current && !map.getBounds().contains(rider)) map.panTo(rider);
-  }, [ready, mapVersion, rider?.lat, rider?.lng]);
+  }, [ready, mapVersion, rider?.lat, rider?.lng, riderLabel]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -161,7 +176,7 @@ export function LiveTrackingMap({
     if (!customerMarkerRef.current) {
       customerMarkerRef.current = L.circleMarker(customer, {
         radius: 8, color: "#ffffff", weight: 3, fillColor: "#2563eb", fillOpacity: 1,
-      }).addTo(map).bindTooltip("Your current location");
+      }).bindTooltip("You", { permanent: true, direction: "bottom", offset: [0, 10], opacity: 1 }).addTo(map);
     } else customerMarkerRef.current.setLatLng(customer);
   }, [ready, mapVersion, customer?.lat, customer?.lng]);
 

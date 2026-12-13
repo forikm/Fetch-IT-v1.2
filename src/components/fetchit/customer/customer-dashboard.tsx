@@ -24,6 +24,7 @@ import { BookingToolbar } from "./booking-toolbar";
 import { SlowRequestFeedback } from "../shared/slow-request-feedback";
 import { HistoryFilters, emptyHistoryFilter } from "../shared/history-filters";
 import { useTrackingUpdates } from "@/hooks/use-tracking-updates";
+import { useRideLocation } from "@/hooks/use-ride-location";
 import { useBookingRouteChange } from "@/hooks/use-booking-route-change";
 import { routeChangeLeg } from "@/lib/route-change-types";
 import { RouteChangeRequest } from "./route-change-request";
@@ -1596,6 +1597,9 @@ function TrackingView({
   const [riderLng, setRiderLng] = useState<number | null>(booking.trackingUpdates?.[0]?.lng ?? null);
   const [lastGpsAt, setLastGpsAt] = useState<string | null>(booking.trackingUpdates?.[0]?.createdAt ?? null);
   const [eta, setEta] = useState<number | null>(booking.etaMinutes);
+  const { location: customerLocation, message: locationMessage, canRetry, retry } = useRideLocation(
+    ["ACCEPTED", "PICKED_UP", "IN_TRANSIT"].includes(status),
+  );
 
   const pickup = { lat: booking.pickupLat, lng: booking.pickupLng };
   const dropoff = { lat: booking.dropoffLat, lng: booking.dropoffLng };
@@ -1660,8 +1664,12 @@ function TrackingView({
           rider={
             !terminal && riderLat != null && riderLng != null ? { lat: riderLat, lng: riderLng } : null
           }
+          riderName={booking.rider?.name}
+          customer={customerLocation}
         />
       </div>
+      {locationMessage && <p role="status" className="text-xs text-muted-foreground">{locationMessage}</p>}
+      {canRetry && <Button type="button" variant="outline" className="min-h-12" onClick={retry}>Retry my location</Button>}
       {!terminal && updatesPaused ? <p role="status" className="text-sm font-medium text-amber-800 dark:text-amber-200">Live location paused.</p> : !terminal && lastGpsAt && (
         <p className="text-xs text-muted-foreground">
           {locationUpdateLabel(lastGpsAt)}
