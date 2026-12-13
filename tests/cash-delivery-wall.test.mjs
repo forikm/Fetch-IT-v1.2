@@ -57,7 +57,8 @@ test("completion waits for both full-fare confirmations, regardless of confirmat
 });
 test("mismatches and missing confirmations cannot complete delivery, prepaid jobs do not need cash", async () => {
   const f = fixture(); await f.confirmDropoffArrival(f.db, "delivery", rider);
-  await assert.rejects(f.confirmCashPayment(f.db, "delivery", customer, 90), /booked fare/);
+  await assert.rejects(f.confirmCashPayment(f.db, "delivery", customer, 90), { status: 409, message: "Confirm the cash due for this booking." });
+  assert.equal(f.updates.length, 1, "Only the arrival should have been saved");
   await f.confirmCashPayment(f.db, "delivery", customer);
   await f.confirmCashPayment(f.db, "delivery", rider, 90);
   assert.match(policy.deliveryCashCompletionError(f.record()), /match the fare/);
@@ -70,7 +71,7 @@ test("customer ride cash confirmation requires saved drop-off and uses the datab
   await assert.rejects(early.confirmCashPayment(early.db, "delivery", customer), /Confirm drop-off first/);
   assert.equal(early.updates.length, 0);
   const ready = fixture({ ...ride, customerDropoffConfirmedAt: new Date() });
-  await assert.rejects(ready.confirmCashPayment(ready.db, "delivery", customer, 46), /booked fare/);
+  await assert.rejects(ready.confirmCashPayment(ready.db, "delivery", customer, 46), { status: 409, message: "Confirm the cash due for this booking." });
   assert.equal(ready.updates.length, 0);
   await ready.confirmCashPayment(ready.db, "delivery", customer);
   await ready.confirmCashPayment(ready.db, "delivery", customer);

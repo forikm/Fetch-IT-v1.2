@@ -104,6 +104,7 @@ test("an older out-of-area online draft cannot become a booking; cancellation st
     "./ticket": {}, "./fare": {}, "./payment-policy": { isDemoPayment: () => true },
     "./booking-rating": { requireCompletedBookingRatings: async () => {} },
     "./xendit-test": {},
+    "./active-passenger-ride": { requirePassengerRideSlot: async () => {} },
     "./customer-cancellation": { lockCustomerBookingPolicy: async () => {}, requireCustomerBookingsOpen: async () => {} },
     "./receipt-email": { scheduleReceiptDelivery: () => { throw Error("Must not send mail"); } },
   });
@@ -122,6 +123,7 @@ test("a pending rating blocks checkout success before any payment or booking wri
     "./service-area": area, "./customer-access": {}, "./payments": { PaymentError: Error }, "./ticket": {}, "./fare": {},
     "./payment-policy": { isDemoPayment: () => true }, "./receipt-email": {},
     "./xendit-test": {},
+    "./active-passenger-ride": { requirePassengerRideSlot: async () => {} },
     "./customer-cancellation": { lockCustomerBookingPolicy: async () => {}, requireCustomerBookingsOpen: async () => {} },
     "./booking-rating": { requireCompletedBookingRatings: async (_tx, uid) => { assert.equal(uid, "fixture"); throw blocked; } },
   });
@@ -155,6 +157,7 @@ test("a paused customer cannot settle an already open online checkout and can st
     "./service-area": area, "./customer-access": {}, "./payments": { PaymentError: Error }, "./ticket": {}, "./fare": {},
     "./payment-policy": { isDemoPayment: () => true }, "./receipt-email": {}, "./booking-rating": {},
     "./xendit-test": {},
+    "./active-passenger-ride": { requirePassengerRideSlot: async () => {} },
     "./customer-cancellation": {
       lockCustomerBookingPolicy: async transaction => assert.equal(transaction, tx),
       requireCustomerBookingsOpen: async () => { throw Object.assign(new Error("New bookings are paused."), { status: 423 }); },

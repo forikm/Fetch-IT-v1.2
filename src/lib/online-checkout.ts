@@ -11,6 +11,7 @@ import { generateRefCode } from "./fare";
 import { isDemoPayment } from "./payment-policy";
 import { bookingServiceAreaError } from "./service-area";
 import { requireCompletedBookingRatings } from "./booking-rating";
+import { requirePassengerRideSlot } from "./active-passenger-ride";
 import { lockCustomerBookingPolicy, requireCustomerBookingsOpen } from "./customer-cancellation";
 import { cancelXenditTestSession, createXenditTestSession, retrieveXenditTestSession, xenditTestConfig, xenditTestEnabled, type XenditTestSession } from "./xendit-test";
 
@@ -42,6 +43,7 @@ export async function prepareOnlineCheckout(db: PrismaClient, data: BookingInput
     if (draft.bookingId) return { bookingId: draft.bookingId };
     await lockCustomerBookingPolicy(tx, data.customerId);
     await requireCustomerBookingsOpen(tx, data.customerId);
+    await requirePassengerRideSlot(tx, data.customerId, data.type, draft.id);
     await requireCompletedBookingRatings(tx, data.customerId);
     const previousFare = (draft.bookingData as { totalFare?: unknown }).totalFare;
     if (Number(previousFare) !== Number(data.totalFare)) throw new CustomerError("The fare changed. Review the new fare and confirm again.", 409);
@@ -86,6 +88,7 @@ async function settleOnlineCheckout(db: PrismaClient, checkoutId: string, actor:
     if (outcome === "SUCCEEDED") {
       await lockCustomerBookingPolicy(tx, actor.uid);
       await requireCustomerBookingsOpen(tx, actor.uid);
+      await requirePassengerRideSlot(tx, actor.uid, data.type, draft.id, !!xendit);
       await requireCompletedBookingRatings(tx, actor.uid);
       const coverageError = bookingServiceAreaError({ lat: data.pickupLat, lng: data.pickupLng }, { lat: data.dropoffLat, lng: data.dropoffLng });
       if (coverageError) throw new PaymentError(coverageError, 422);
@@ -147,6 +150,10 @@ export async function handleXenditCheckout(db: PrismaClient, checkoutId: string,
       if (current.xenditTestSession?.sessionId) return { sessionId: current.xenditTestSession.sessionId };
       const currentDraft = await tx.checkoutDraft.findUniqueOrThrow({ where: { id: draft.id } });
       if (currentDraft.bookingId || currentDraft.expiresAt <= new Date()) return { status: "CANCELLED" as const };
+      if (order.type === "RIDE") {
+        await lockCustomerBookingPolicy(tx, actor.uid);
+        await requirePassengerRideSlot(tx, actor.uid, order.type, draft.id);
+      }
       const expiresAt = order.scheduledAt && new Date(order.scheduledAt) < currentDraft.expiresAt ? new Date(order.scheduledAt) : currentDraft.expiresAt;
       const session = await createXenditTestSession(config, expected, String(order.paymentMethod), expiresAt);
       await tx.xenditTestSession.update({ where: { checkoutId }, data: { sessionId: session.id } });
@@ -224,6 +231,8 @@ export async function retryOnlineCheckout(db: PrismaClient, checkoutId: string, 
     if (draft.bookingId || draft.expiresAt <= new Date()) throw new PaymentError("Return to Fetch-It to review your request.", 409);
     await lockCustomerBookingPolicy(tx, actor.uid);
     await requireCustomerBookingsOpen(tx, actor.uid);
+    const order = draft.bookingData as unknown as BookingInput;
+    await requirePassengerRideSlot(tx, actor.uid, order.type, draft.id);
     await requireCompletedBookingRatings(tx, actor.uid);
     const pending = await tx.demoCheckout.findFirst({ where: { draftId: draft.id, status: "PENDING" } });
     const checkout = pending ?? await tx.demoCheckout.create({ data: {

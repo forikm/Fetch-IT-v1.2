@@ -14,6 +14,7 @@ import { bookingPaymentFeedback, isAwaitingAcceptance, mergeBookingUpdate } from
 import type { PaymentStatus } from "@/lib/payment-policy";
 import type { PickupStage } from "@/lib/pickup-progress";
 import { isActiveBooking } from "@/lib/booking-status-query";
+import type { RideBookingConflict } from "@/lib/active-passenger-ride";
 import { BookingSummary } from "../shared/booking-summary";
 import { BookingTimeline } from "../shared/booking-timeline";
 import { CustomerBookingCard } from "./customer-booking-card";
@@ -237,18 +238,71 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
   const [loading, setLoading] = useState(!initialSnapshot);
   const [loadError, setLoadError] = useState<string | null>(null);
   const loadSequence = useRef(0);
-  const [showNew, setShowNew] = useState(() => useAppStore.getState().newBookingRequested);
+  const [showNew, setShowNew] = useState(false);
+  const [repeatBooking, setRepeatBooking] = useState<Booking | null>(null);
+  const [rideConflict, setRideConflict] = useState<RideBookingConflict | null>(null);
+  const [checkingRide, setCheckingRide] = useState(false);
+  const rideCheck = useRef<AbortController | null>(null);
+  useEffect(() => () => {
+    rideCheck.current?.abort();
+    rideCheck.current = null;
+  }, [user?.id]);
+
+  const requestNewBooking = useCallback(async (repeat: Booking | null = null) => {
+    if (rideCheck.current) return;
+    if (isRide && online && !offlineAccess) {
+      const controller = new AbortController();
+      rideCheck.current = controller;
+      setCheckingRide(true);
+      try {
+        const response = await fetch("/api/bookings/ride-availability", {
+          cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+        });
+        if (controller.signal.aborted) return;
+        if (response.ok) {
+          const { conflict } = await response.json() as { conflict: RideBookingConflict | null };
+          if (controller.signal.aborted) return;
+          if (conflict) {
+            setShowNew(false);
+            setRideConflict(conflict);
+            return;
+          }
+        }
+      } catch {
+        if (controller.signal.aborted) return;
+        // Let the customer prepare a draft. The booking API checks again at confirmation.
+      } finally {
+        if (rideCheck.current === controller) {
+          rideCheck.current = null;
+          setCheckingRide(false);
+        }
+      }
+    }
+    setRepeatBooking(repeat);
+    setShowNew(true);
+  }, [isRide, online, offlineAccess]);
   useEffect(() => {
     if (!showNew || !online || offlineAccess) return;
     // Load the map while the booking rating check is still running.
     void loadLeaflet().catch(() => {});
   }, [showNew, online, offlineAccess]);
   const newBookingRequested = useAppStore(s => s.newBookingRequested);
-  useEffect(() => { if (!newBookingRequested) return; let cancelled = false; queueMicrotask(() => { if (cancelled) return; setShowNew(true); useAppStore.getState().clearNewBookingRequest(); }); return () => { cancelled = true; }; }, [newBookingRequested]);
+  useEffect(() => {
+    if (!newBookingRequested) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      useAppStore.getState().clearNewBookingRequest();
+      void requestNewBooking();
+    });
+    return () => { cancelled = true; };
+  }, [newBookingRequested, requestNewBooking]);
   const loadedQuery = useRef<string | null>(null);
   const [refreshing, setRefreshing] = useState(!!initialSnapshot && online && !offlineAccess);
-  const [repeatBooking, setRepeatBooking] = useState<Booking | null>(null);
-  useCustomerOverlayHistory(showNew || !!trackingBooking || !!summaryBooking || !!summaryError, () => { setShowNew(false); setTrackingBooking(null); setSummaryBooking(null); setSummaryError(null); });
+  useCustomerOverlayHistory(showNew || !!rideConflict || !!pendingBookingId || !!trackingBooking || !!summaryBooking || !!summaryError, () => {
+    if (pendingBookingId) useAppStore.getState().clearPendingBooking();
+    setShowNew(false); setRideConflict(null); setTrackingBooking(null); setSummaryBooking(null); setSummaryError(null);
+  });
   const handleTrackingUpdate = useCallback((updated: Partial<Booking>) => {
     if (!trackingBooking) return;
     const next = mergeBookingUpdate(trackingBooking, updated);
@@ -392,10 +446,8 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
         isRide={isRide} tab={tab} onTab={switchBookingsTab}
         onService={service => useAppStore.getState().chooseMode(service)}
         onBook={service => {
-          if (service === (isRide ? "ride" : "delivery")) {
-            setRepeatBooking(null);
-            setShowNew(true);
-          } else useAppStore.getState().startBooking(service);
+          if (service === (isRide ? "ride" : "delivery")) void requestNewBooking();
+          else useAppStore.getState().startBooking(service);
         }}
         status={!online || offlineAccess || offline || showSavedNotice ? (!online ? "Offline · Saved bookings" : "Reconnecting…") : lastChecked ? "Updated " + lastChecked.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "Checking booking updates…"}
         paused={!online || offlineAccess || offline || showSavedNotice}
@@ -429,7 +481,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
                 onUpdated={update => applyBookingUpdate(b.id, update)}
                 updatesPaused={offline || !!loadError}
                 onRefresh={load}
-                onRepeat={() => { setRepeatBooking(b); setShowNew(true); }}
+                onRepeat={() => void requestNewBooking(b)}
               />
               )
             ))}
@@ -438,6 +490,33 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
         {tab === "history" && nextCursor && !loading && <Button variant="outline" disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading…" : "Load older bookings"}</Button>}
         {moreError && <RequestError message={moreError} onRetry={() => void loadMore()} />}
       </div>
+
+      {checkingRide && <SlowRequestFeedback message="Still checking your rides…" />}
+
+      <Dialog open={!!rideConflict} onOpenChange={open => { if (!open) setRideConflict(null); }}>
+        <DialogContent className="sm:max-w-sm">
+          {rideConflict && ("activeRideId" in rideConflict ? <>
+            <DialogHeader>
+              <DialogTitle>Finish your current ride first</DialogTitle>
+              <DialogDescription>You can book another ride once this one ends.</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button type="button" onClick={() => {
+                setRideConflict(null);
+                useAppStore.getState().openBookingSummary(rideConflict.activeRideId, "ride");
+              }}>View current ride</Button>
+            </DialogFooter>
+          </> : <>
+            <DialogHeader>
+              <DialogTitle>You have a ride checkout open</DialogTitle>
+              <DialogDescription>Finish or close that checkout before booking another ride.</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button asChild><a href={`/checkout/${encodeURIComponent(rideConflict.checkoutId)}`}>View checkout</a></Button>
+            </DialogFooter>
+          </>)}
+        </DialogContent>
+      </Dialog>
 
       {/* New booking modal */}
       <Dialog open={showNew} onOpenChange={setShowNew}>
@@ -458,6 +537,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
               onCreate={onNewBookingCreated}
               onCancel={() => setShowNew(false)}
               onRatingRequired={() => setRatingCheck(value => value + 1)}
+              onRideConflict={() => void requestNewBooking(repeatBooking)}
             />
           </BookingRatingGate>
         </DialogContent>
@@ -509,8 +589,8 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
       </Dialog>
 
       <Dialog open={!!summaryBooking} onOpenChange={(open) => !open && setSummaryBooking(null)}><DialogContent data-booking-feedback-theme={summaryBooking?.type} className="gap-0 rounded-2xl p-4 sm:max-w-lg sm:p-6"><DialogHeader className="mb-4 border-b pb-3 pr-12 text-left"><DialogTitle>{summaryBooking?.type === "RIDE" ? "Ride details" : "Delivery details"}</DialogTitle><DialogDescription>{summaryBooking?.refCode}</DialogDescription></DialogHeader>{summaryBooking && <BookingSummary booking={summaryBooking} updatesPaused={!online || offline || offlineAccess || !!savedAt} onUpdated={update => applyBookingUpdate(summaryBooking.id, update)} onCancelled={() => { void load(); }} onRepeat={() => {
-        setRepeatBooking(summaryBooking); setShowNew(true);
         setSummaryBooking(null);
+        void requestNewBooking(summaryBooking);
       }} onDetails={() => { setTrackingBooking(summaryBooking); setSummaryBooking(null); }} />}</DialogContent></Dialog>
       <Dialog open={!!summaryError} onOpenChange={(open) => !open && setSummaryError(null)}><DialogContent><DialogHeader><DialogTitle>Booking unavailable</DialogTitle><DialogDescription>{summaryError}</DialogDescription></DialogHeader></DialogContent></Dialog>
       {ratingBooking && !trackingBooking && !summaryBooking && !showNew && !summaryError && <BookingActions key={"rating:" + ratingBooking.id} booking={ratingBooking} completionReminder onDismissReminder={dismissRating} readOnly={!online || offlineAccess || !!savedAt} />}
@@ -547,6 +627,7 @@ function BookingForm({
   onCreate,
   onCancel,
   onRatingRequired,
+  onRideConflict,
   initialBooking,
 }: {
   bookingType: BookingType;
@@ -554,6 +635,7 @@ function BookingForm({
   onCreate: (b: Booking, recovered?: boolean) => void;
   onCancel: () => void;
   onRatingRequired: () => void;
+  onRideConflict: () => void;
 }) {
   const { toast } = useToast();
   const userId = useAppStore((state) => state.user?.id ?? "anonymous");
@@ -993,6 +1075,9 @@ function BookingForm({
           timing.finish("failed");
           onRatingRequired();
           return;
+        }
+        if (conflict?.code === "ACTIVE_PASSENGER_RIDE" || conflict?.code === "RIDE_CHECKOUT_PENDING") {
+          onRideConflict();
         }
         if (conflict?.code === "BOOKING_ATTEMPT_CONFLICT") {
           throw new Error("The previous request has already been processed. Check its status here.");

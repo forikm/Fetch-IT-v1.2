@@ -103,12 +103,16 @@ test('an attempt status lookup scopes read-only recovery to the signed-in custom
   for (const where of reads) assert.deepEqual({ ...where }, { id: 'attempt', customerId: 'customer' });
 });
 
-function createFixture({ loseResponse = false, failOutbox = false, pendingRating = false, pauseActive = false } = {}) {
+function createFixture({ loseResponse = false, failOutbox = false, pendingRating = false, pauseActive = false, activeRide = null, openCheckout = false } = {}) {
   let committed = null, staged = null;
   const calls = [];
   const tx = {
     booking: { findFirst: async ({ where }) => {
       assert.equal(where.customerId, 'customer');
+      if (where.type === 'RIDE') {
+        assert(where.NOT.status.in.includes('PENDING'));
+        return where.status.in.includes(activeRide) ? { id: 'current-ride' } : null;
+      }
       assert.equal(where.status, 'DELIVERED');
       assert.equal(where.review.is, null);
       return pendingRating ? { id: 'previous-booking' } : null;
@@ -117,6 +121,12 @@ function createFixture({ loseResponse = false, failOutbox = false, pendingRating
       staged = { ...data, id: data.id, scheduledAt: data.scheduledAt ? new Date(data.scheduledAt) : null,
         passengers: 1, cargoNotes: null };
       return staged;
+    } },
+    demoCheckout: { findFirst: async ({ where }) => {
+      assert.equal(where.draft.customerId, 'customer');
+      assert.equal(where.draft.bookingData.equals, 'RIDE');
+      assert.equal(where.xenditTestSession.is.sessionId.not, null);
+      return openCheckout ? { id: 'current-checkout' } : null;
     } },
     platformConfig: { findUnique: () => { throw Error('Settings must not be reloaded under the ticket lock'); } },
   };
@@ -137,6 +147,11 @@ function createFixture({ loseResponse = false, failOutbox = false, pendingRating
     './customer-access': { CustomerError }, './pickup-schedule': { parsePickupSchedule: value => value ? new Date(value) : null },
     './booking-rating': load('src/lib/booking-rating.ts', { './customer-access': { CustomerError } }),
     './booking-rewards': {}, './payment-policy': {},
+    './active-passenger-ride': load('src/lib/active-passenger-ride.ts', {
+      './booking-status-query': load('src/lib/booking-status-query.ts'),
+      './customer-access': { CustomerError },
+      './job-expiry': load('src/lib/job-expiry.ts'),
+    }),
     './customer-cancellation': {
       lockCustomerBookingPolicy: async transaction => assert.equal(transaction, tx),
       requireCustomerBookingsOpen: async (transaction, id) => {
@@ -170,6 +185,25 @@ test('the customer pause blocks new cash rides and deliveries before any booking
     assert.deepEqual(f.calls, ['rollback']);
     assert.equal(f.committed(), null);
   }
+});
+
+test('an active ride blocks cash rides at every active stage while still allowing a delivery', async () => {
+  for (const activeRide of ['PENDING', 'MATCHED', 'ACCEPTED', 'PICKED_UP', 'IN_TRANSIT']) {
+    const f = createFixture({ activeRide });
+    await assert.rejects(f.create(true, null, 'RIDE'), { status: 409, code: 'ACTIVE_PASSENGER_RIDE' });
+    assert.deepEqual(f.calls, ['rollback']);
+    assert.equal(f.committed(), null);
+    assert.equal((await f.create(true, null, 'DELIVERY')).type, 'DELIVERY');
+  }
+});
+
+test('terminal rides release the slot and a pending online ride checkout holds it', async () => {
+  for (const activeRide of ['CANCELLED', 'DELIVERED']) {
+    assert.equal((await createFixture({ activeRide }).create(true, null, 'RIDE')).type, 'RIDE');
+  }
+  const f = createFixture({ openCheckout: true });
+  await assert.rejects(f.create(true, null, 'RIDE'), { status: 409, code: 'RIDE_CHECKOUT_PENDING' });
+  assert.equal((await f.create(true, null, 'DELIVERY')).type, 'DELIVERY');
 });
 
 test('ride and delivery dispatch is durable with the booking and respects matching availability', async () => {
