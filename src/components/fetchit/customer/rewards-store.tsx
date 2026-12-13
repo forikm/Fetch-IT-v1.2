@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type ComponentProps, type ComponentType } from "react";
-import { ArrowUpRight, MapPin, Ticket, Tickets, X } from "lucide-react";
+import { ArrowUpRight, Ticket, Tickets, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -90,28 +90,31 @@ export function RewardsStore({ userId, wallet, onExchange }: { userId: string; w
           Rewards Store <ArrowUpRight aria-hidden="true" />
         </Button>
       </DialogTrigger>
-      <DialogContent showCloseButton={false} className={`${styles.sheet} max-h-[calc(100dvh-1rem)] content-start gap-0 rounded-3xl border-0 p-0 max-sm:inset-x-0 max-sm:top-auto max-sm:bottom-0 max-sm:h-[min(40rem,calc(100dvh-1rem))] max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none sm:max-w-[32rem] sm:p-0`}>
-        <DialogHeader className={`${styles.balance} gap-2 px-5 pt-5 pb-4 text-left sm:px-6`}>
-          <DialogTitle className="pr-12 text-lg font-semibold tracking-tight">Rewards Store</DialogTitle>
-          <DialogDescription className="sr-only">Exchange points for vouchers to use at checkout.</DialogDescription>
-          <p className="flex items-baseline gap-2" aria-live="polite">
-            <strong className="text-[2.625rem] leading-none font-semibold tracking-tight tabular-nums">{pointFormat.format(wallet.points)}</strong>
-            <span className="text-sm text-[#d6e7dc]">{wallet.points === 1 ? "point" : "points"} available</span>
-          </p>
-          <MapPin aria-hidden="true" className="pointer-events-none absolute right-16 bottom-3 size-9 rotate-12 text-[#95b4a6]" strokeWidth={1.25} />
+      <DialogContent showCloseButton={false} className={styles.sheet}>
+        <DialogHeader className={styles.storeHeader}>
+          <div className="min-w-0 space-y-2">
+            <DialogTitle className="text-lg font-semibold tracking-tight">Rewards Store</DialogTitle>
+            <DialogDescription className="sr-only">Exchange points for vouchers to use at checkout.</DialogDescription>
+            <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1" aria-live="polite">
+              <strong className="text-3xl leading-none font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere]">{pointFormat.format(wallet.points)}</strong>
+              <span className="text-sm text-[#d6e7dc]">{wallet.points === 1 ? "point" : "points"} available</span>
+            </p>
+          </div>
           <DialogClose asChild>
-            <button type="button" aria-label="Close" className="absolute top-3 right-3 grid size-11 place-items-center rounded-full bg-white/10 transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2">
+            <button type="button" aria-label="Close Rewards Store" className="grid size-12 shrink-0 place-items-center rounded-full bg-white/10 transition-colors hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
               <X aria-hidden="true" className="size-5" />
             </button>
           </DialogClose>
         </DialogHeader>
-        <div className="px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-5">
-          {!online && <p role="status" className="mb-3 text-sm text-muted-foreground">Reconnect to exchange points.</p>}
-          <Tabs defaultValue="exchange" className="gap-4">
-            <TabsList aria-label="Rewards Store sections" className="grid h-12 w-full grid-cols-2 rounded-xl p-1">
-              <TabsTrigger value="exchange" className="rounded-lg data-[state=active]:shadow-none"><Ticket aria-hidden="true" /> Exchange</TabsTrigger>
-              <TabsTrigger value="wallet" className="rounded-lg data-[state=active]:shadow-none"><Tickets aria-hidden="true" /> My Rewards ({wallet.vouchers.length})</TabsTrigger>
+        <Tabs defaultValue="exchange" className="min-h-0 flex-1 gap-0">
+          <div className="shrink-0 px-4 pt-3 pb-2 sm:px-6">
+            <TabsList aria-label="Rewards Store sections" className="grid h-auto min-h-14 w-full grid-cols-2 rounded-xl p-1 sm:h-auto sm:min-h-14">
+              <TabsTrigger value="exchange" className="h-auto min-h-12 rounded-lg data-[state=active]:shadow-none sm:min-h-12"><Ticket aria-hidden="true" /> Exchange</TabsTrigger>
+              <TabsTrigger value="wallet" className="h-auto min-h-12 min-w-0 rounded-lg whitespace-normal data-[state=active]:shadow-none sm:min-h-12"><Tickets aria-hidden="true" /> My Rewards ({wallet.vouchers.length})</TabsTrigger>
             </TabsList>
+          </div>
+          <div className={styles.storeBody}>
+            {!online && <p role="status" className="mb-3 text-sm text-muted-foreground">Reconnect to exchange points.</p>}
             <TabsContent value="exchange">
               <article className={`${styles.ticket} overflow-hidden rounded-2xl`} aria-labelledby="free-ride-reward">
                 <div className="flex items-center justify-between gap-3 px-4 py-3">
@@ -123,7 +126,7 @@ export function RewardsStore({ userId, wallet, onExchange }: { userId: string; w
                 </div>
                 <div className={`${styles.ticketStub} px-4 pt-3 pb-4`}>
                   <p className="text-xs leading-snug tabular-nums">Fare limits · ₱{REWARD_RULES.MOTORCYCLE.standardFare} Motorcycle · ₱{REWARD_RULES.TRICYCLE.standardFare} Tricycle · ₱{REWARD_RULES.SEDAN.standardFare} Car</p>
-                  {exchangeButton(FREE_RIDE, "mt-3 h-11 w-full")}
+                  {exchangeButton(FREE_RIDE, "mt-3 min-h-12 w-full sm:min-h-12")}
                 </div>
               </article>
               <h3 className="mt-5 mb-1 text-sm font-semibold">Vehicle discounts</h3>
@@ -139,7 +142,7 @@ export function RewardsStore({ userId, wallet, onExchange }: { userId: string; w
                           <p className="mt-1 text-xs leading-tight text-muted-foreground">Ride or delivery</p>
                         </div>
                       </div>
-                      {exchangeButton(sku, "min-h-11 px-2.5 text-xs tabular-nums sm:px-3")}
+                      {exchangeButton(sku, "min-h-12 px-2.5 text-xs tabular-nums sm:min-h-12 sm:px-3")}
                     </li>
                   );
                 })}
@@ -150,7 +153,6 @@ export function RewardsStore({ userId, wallet, onExchange }: { userId: string; w
                 <div className="rounded-2xl bg-muted px-4 py-8 text-center">
                   <Tickets aria-hidden="true" className="mx-auto mb-3 size-7 text-muted-foreground" strokeWidth={1.5} />
                   <p className="font-semibold">No vouchers yet</p>
-
                 </div>
               ) : (
                 <ul className="divide-y">
@@ -168,10 +170,10 @@ export function RewardsStore({ userId, wallet, onExchange }: { userId: string; w
                 </ul>
               )}
             </TabsContent>
-          </Tabs>
-          {notice && <p role="status" className="mt-3 rounded-lg bg-muted p-3 text-sm">{notice}</p>}
-          {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
-        </div>
+            {notice && <p role="status" className="mt-3 rounded-lg bg-muted p-3 text-sm">{notice}</p>}
+            {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
+          </div>
+        </Tabs>
       </DialogContent>
     </Dialog>
   );
