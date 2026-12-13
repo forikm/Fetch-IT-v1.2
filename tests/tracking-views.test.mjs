@@ -91,6 +91,7 @@ test("ride details show the rider profile, local position, and consolidated safe
   const tree = render("ACCEPTED");
   assert.equal(trackingEnabled, true);
   assert.equal(tree.find(node => node.type === "LiveTrackingMap").props.customer, local);
+  assert.equal(tree.find(node => node.type === "LiveTrackingMap").props.riderName, booking.rider.name);
   assert.equal(tree.find(node => node.type === "RideSosButton").props.canAlert, true);
   assert(tree.some(node => node.type === "dd" && node.props.children === "ABC 123"));
   assert(tree.some(node => node.type === "dd" && node.props.children === 24));
@@ -226,7 +227,9 @@ test("the map draws, moves and removes the customer marker alongside booking mar
   class Marker {
     constructor(position, options) { Object.assign(this, { position, options }); markers.push(this); }
     addTo(map) { this.map = map; return this; }
-    bindTooltip(title) { this.title = title; return this; }
+    bindTooltip(title, tooltipOptions) { Object.assign(this, { title, tooltipOptions }); return this; }
+    getTooltip() { return { getContent: () => this.title }; }
+    setTooltipContent(title) { this.title = title; }
     setLatLng(point) { this.position = point; }
     remove() { this.map = null; }
   }
@@ -241,7 +244,9 @@ test("the map draws, moves and removes the customer marker alongside booking mar
     latLngBounds: points => points,
     circleMarker: (position, options) => new Marker(position, options),
   };
+  class Element {}
   const { LiveTrackingMap } = load("../src/components/fetchit/shared/live-tracking-map.tsx", {
+    globals: { HTMLElement: Element, document: { createElement: () => new Element() } },
     react: {
       useRef(initial) { const slot = refIndex++; return refs[slot] ??= { current: initial }; },
       useState(initial) { const slot = index++; if (!(slot in states)) states[slot] = initial; return [states[slot], value => { states[slot] = typeof value === "function" ? value(states[slot]) : value; }]; },
@@ -268,8 +273,10 @@ test("the map draws, moves and removes the customer marker alongside booking mar
   assert.equal(mapOptions.zoomSnap, 0);
   render();
   effects.at(-1)();
-  const customer = markers.find(marker => marker.title === "Your current location");
+  const customer = markers.find(marker => marker.title === "You");
   assert(customer);
+  assert.equal(customer.tooltipOptions.permanent, true);
+  assert.equal(customer.tooltipOptions.direction, "bottom");
   assert.equal(customer.options.fillColor, "#2563eb");
   assert.equal(customer.map.bounds.length, 2);
   props.customer = { lat: 10, lng: 124 };
@@ -290,6 +297,16 @@ test("the map draws, moves and removes the customer marker alongside booking mar
   props.customer = null;
   render(); effects.at(-1)();
   assert.equal(customer.map, null);
+  props.rider = { lat: 14.63, lng: 120.93 };
+  render(); effects.at(-2)();
+  const rider = markers.find(marker => marker.title?.textContent === "Rider");
+  assert(rider);
+  assert.equal(rider.tooltipOptions.permanent, true);
+  assert.equal(rider.tooltipOptions.direction, "top");
+  props.riderName = "Ana <Rider>";
+  render(); effects.at(-2)();
+  assert.equal(rider.title.textContent, "Rider: Ana <Rider>");
+  assert.equal(markers.length, 4);
   cleanup();
   assert.equal(drag, undefined);
   assert(markers.every(marker => marker.map === null));
