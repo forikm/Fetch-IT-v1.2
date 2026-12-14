@@ -12,7 +12,6 @@ function load(file, dependencies = {}, env = {}) {
   vm.runInNewContext(outputText, {
     exports, Date, Buffer, process: { env },
     require(name) {
-      if (name === './qa-dispatch') return require('./qa-dispatch.cjs');
       if (!Object.hasOwn(dependencies, name)) throw Error('Unexpected import ' + name);
       return dependencies[name];
     },
@@ -41,7 +40,7 @@ test('the scheduled expiry skips old bookings and rechecks eligibility while loc
     return Object.keys(rows).map(id => ({ id }));
   } }, $transaction: task => task(tx) };
   const { expireUnansweredRequests } = load('src/lib/dispatch.ts', {
-    './job-expiry': load('src/lib/job-expiry.ts'), './matching-policy': {}, './demo-payments': { cancelDemoPayment: async () => {} },
+    './rider-fee-offer-pause': {}, './job-expiry': load('src/lib/job-expiry.ts'), './matching-policy': {}, './demo-payments': { cancelDemoPayment: async () => {} },
     './rider-eligibility': {}, './payment-policy': {}, './booking-events': { recordBookingEvent: async () => {} },
     './push-delivery': { schedulePushDelivery: id => pushes.push(id) }, './platform-policy': {},
     './rider-cancellation-policy': {}, './rider-cancellation': {},
