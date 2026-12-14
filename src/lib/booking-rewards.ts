@@ -3,7 +3,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { CustomerError } from "./customer-access";
 import { REWARD_STORE, rewardQuote, type RewardsView, type RewardSku } from "./reward-policy";
 
-type RewardDb = Pick<Prisma.TransactionClient, "booking" | "rewardVoucher">;
+type RewardDb = Pick<Prisma.TransactionClient, "booking" | "rewardVoucher" | "checkoutDraft">;
 const voucherIsAvailable = {
   bookings: { none: { status: { not: "CANCELLED" }, paymentStatus: { not: "REFUNDED" } } },
 } satisfies Prisma.RewardVoucherWhereInput;
@@ -31,16 +31,33 @@ export async function rewardBalance(db: RewardDb, customerId: string) {
   return Math.max(0, earned - (legacy._sum.rewardStamps ?? 0) - (exchanged._sum.points ?? 0));
 }
 
+// Reserve a voucher while checkout can still settle, including an outstanding
+// hosted session whose result has not yet been verified.
+async function heldVouchers(db: RewardDb, customerId: string, exceptDraft?: string) {
+  const drafts = await db.checkoutDraft.findMany({
+    where: {
+      customerId, bookingId: null, ...(exceptDraft && { id: { not: exceptDraft } }),
+      OR: [
+        { expiresAt: { gt: new Date() }, checkouts: { some: { status: "PENDING" } } },
+        { checkouts: { some: { status: "PENDING", xenditTestSession: { is: { sessionId: { not: null } } } } } },
+      ],
+    },
+    select: { bookingData: true },
+  });
+  return new Set(drafts.map(({ bookingData }) => (bookingData as { rewardVoucherId?: string }).rewardVoucherId));
+}
+
 export async function rewardWallet(db: RewardDb, customerId: string): Promise<RewardsView> {
-  const [points, vouchers] = await Promise.all([
+  const [points, vouchers, held] = await Promise.all([
     rewardBalance(db, customerId),
     db.rewardVoucher.findMany({
       where: { customerId, ...voucherIsAvailable },
       select: { id: true, sku: true },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     }),
+    heldVouchers(db, customerId),
   ]);
-  return { enabled: true, points, vouchers };
+  return { enabled: true, points, vouchers: vouchers.filter(voucher => !held.has(voucher.id)) };
 }
 
 export async function exchangeReward(db: PrismaClient, customerId: string, sku: RewardSku, requestKey: string | null) {
@@ -61,17 +78,20 @@ export async function exchangeReward(db: PrismaClient, customerId: string, sku: 
   });
 }
 
-export async function priceBookingReward(tx: Prisma.TransactionClient, input: { customerId: string; type: string; vehicleClass: string; totalFare: unknown }, voucherId: string, expectedDue: number) {
+export async function priceBookingReward(tx: Prisma.TransactionClient, input: { customerId: string; type: string; vehicleClass: string; totalFare: unknown }, voucherId: string, expectedDue: number, draftId?: string) {
   if (!rewardsEnabled()) throw new CustomerError("Rewards are unavailable for this booking.", 409);
   // The same customer lock serializes voucher use and keeps checkout inside the booking transaction.
   await lockWallet(tx, input.customerId);
+  if ((await heldVouchers(tx, input.customerId, draftId)).has(voucherId)) {
+    throw new CustomerError("This voucher is in another checkout. Finish or close it first.", 409);
+  }
   const voucher = await tx.rewardVoucher.findFirst({
     where: { id: voucherId, customerId: input.customerId, ...voucherIsAvailable },
     select: { sku: true },
   });
   if (!voucher) throw new CustomerError("This voucher is no longer available. Choose another reward and try again.", 409);
   const quote = rewardQuote(voucher.sku, input.type, input.vehicleClass, input.totalFare);
-  if (!quote) throw new CustomerError("This voucher does not cover this booking. Check the vehicle, service and standard fare limit.", 409);
+  if (!quote) throw new CustomerError("This voucher doesn’t match the booking. Check the vehicle and service.", 409);
   if (quote.due !== expectedDue) throw new CustomerError("Your fare changed. Refresh the fare and review your reward before confirming.", 409);
   return { ...quote, points: REWARD_STORE[voucher.sku].points };
 }

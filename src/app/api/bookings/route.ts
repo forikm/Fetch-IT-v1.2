@@ -120,8 +120,12 @@ async function handlePOST(req: NextRequest) {
 
     const body = await req.json();
     if (!body || typeof body !== "object") throw new CustomerError("Booking details are required.", 400);
-    const paymentMethod = body.paymentMethod ?? "CASH";
-    if (typeof paymentMethod !== "string" || !Object.hasOwn(PAYMENT_METHOD_LABEL, paymentMethod)) throw new CustomerError("Choose a valid payment method.", 400);
+    const requestedMethod = body.paymentMethod ?? "CASH";
+    if (typeof requestedMethod !== "string" || !Object.hasOwn(PAYMENT_METHOD_LABEL, requestedMethod)) throw new CustomerError("Choose a valid payment method.", 400);
+    // Fully covered rides use the existing voucher settlement at completion.
+    // createBookingWithRetry verifies the zero balance under the wallet lock.
+    const paymentMethod = body.reward?.due === 0 ? "CASH" : requestedMethod;
+    body.paymentMethod = paymentMethod;
     const attemptId = bookingAttemptId(session.uid, req.headers.get("Idempotency-Key"));
     const [{ settings }, previous] = await Promise.all([
       timeBooking("db.settings", platformSettings),
@@ -130,15 +134,15 @@ async function handlePOST(req: NextRequest) {
     const paymentData = { paymentMethod: paymentMethod as PaymentMethod, ...(isDemoPayment(paymentMethod) ? { demoCommissionBps: Math.round(settings.commissionPercent*100) } : {}) };
     if (previous) { schedulePushDelivery(previous.id); return NextResponse.json({ booking: omitTicket(bookingView(previous)) }); }
     const requestedReward = body.reward;
-    if (requestedReward != null && (paymentMethod !== "CASH" ||
+    if (requestedReward != null && (
       typeof requestedReward.voucherId !== "string" || !/^reward_[a-f0-9]{64}$/.test(requestedReward.voucherId) ||
       typeof requestedReward.due !== "number" || (requestedReward.due !== 0 && amountInCents(requestedReward.due) === null))) {
-      throw new CustomerError("Choose a voucher from your Rewards Store to use with cash payment.", 400);
+      throw new CustomerError("Choose a valid voucher from your Rewards Store.", 400);
     }
     const reward = requestedReward ? { voucherId: requestedReward.voucherId, due: requestedReward.due, actorName: session.name } : undefined;
     async function submit(type: "RIDE" | "DELIVERY", data: Omit<Prisma.BookingUncheckedCreateInput, "refCode" | "ticketId">) {
       if (isDemoPayment(paymentMethod)) {
-        const checkout = await timeBooking("db.checkout_prepare", () => prepareOnlineCheckout(db, data, body));
+        const checkout = await timeBooking("db.checkout_prepare", () => prepareOnlineCheckout(db, data, body, reward));
         if (checkout.bookingId) {
           const booking = await findBookingAttempt(db, checkout.bookingId, body);
           if (!booking) throw new CustomerError("Booking unavailable.", 409);

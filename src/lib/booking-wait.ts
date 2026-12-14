@@ -1,24 +1,28 @@
 import { requestExpiresAt } from "./job-expiry";
 import type { BookingStatus, BookingType } from "./constants";
-import { PAYMENT_METHOD_LABEL, isDemoPayment, type PaymentMethod, type PaymentStatus } from "./payment-policy";
+import { cashDueForBooking, PAYMENT_METHOD_LABEL, isDemoPayment, type PaymentMethod, type PaymentStatus } from "./payment-policy";
 
 export const LONG_BOOKING_WAIT_MS = 3 * 60_000;
 export type WaitingBooking = {
   id: string; type: BookingType; status: BookingStatus; createdAt: string;
   scheduledAt?: string | null; dispatch?: { phase: string; ranking?: string | null } | null;
   riderReleasedAt?: string | null; matchedBeforeAcceptance?: boolean; cancellationReason?: string | null;
-  paymentMethod?: string; paymentStatus?: PaymentStatus; totalFare?: number;
+  paymentMethod?: string; paymentStatus?: PaymentStatus; totalFare?: number; rewardDiscount?: number;
 };
 
-export function bookingPaymentFeedback(booking: Pick<WaitingBooking, "type" | "status" | "paymentMethod" | "paymentStatus">) {
+export function bookingPaymentFeedback(booking: Pick<WaitingBooking, "type" | "status" | "paymentMethod" | "paymentStatus" | "totalFare" | "rewardDiscount">) {
   const method = booking.paymentMethod;
-  if (method === "CASH") return {
-    kind: "cash" as const, method: "Cash", label: booking.status === "CANCELLED" ? "No payment due" : booking.type === "RIDE" ? "Pay your driver at drop-off" : "Pay at drop-off",
-  };
+  const due = booking.totalFare === undefined ? undefined : cashDueForBooking(booking.totalFare, booking.rewardDiscount);
+  if (method === "CASH") {
+    const covered = !!booking.rewardDiscount && due === 0 && booking.status !== "CANCELLED";
+    const label = booking.status === "CANCELLED" ? "No payment due" : covered ? "No cash due"
+      : booking.type === "RIDE" ? "Pay your driver at drop-off" : "Pay at drop-off";
+    return { kind: "cash" as const, method: covered ? "Voucher" : "Cash", label, due };
+  }
   if (!method || !isDemoPayment(method)) return null;
   const label = booking.paymentStatus === "REFUNDED" ? "Simulated refund"
     : booking.paymentStatus === "PAID" ? "Simulated payment received" : null;
-  return label ? { kind: "online" as const, method: PAYMENT_METHOD_LABEL[method as PaymentMethod], label } : null;
+  return label ? { kind: "online" as const, ...(due !== undefined && { due }), method: PAYMENT_METHOD_LABEL[method as PaymentMethod], label } : null;
 }
 
 export function cancelledBookingFeedback(booking: Pick<WaitingBooking, "status" | "type" | "cancellationReason" | "paymentMethod" | "paymentStatus">) {

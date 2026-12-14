@@ -3,11 +3,11 @@ import { notFound } from "next/navigation";
 import { CheckCircle2, LockKeyhole, Wallet } from "lucide-react";
 import { db } from "@/lib/db";
 import { requireCustomer, CustomerError } from "@/lib/customer-access";
-import { PAYMENT_METHOD_LABEL, type PaymentMethod } from "@/lib/payment-policy";
+import { cashDueForBooking, PAYMENT_METHOD_LABEL, type PaymentMethod } from "@/lib/payment-policy";
 import { CheckoutDraftActions, DemoCheckoutControls } from "./checkout-controls";
 import { HostedCheckoutControls } from "./hosted-checkout-controls";
 export const dynamic = "force-dynamic";
-type Order = { type: string; paymentMethod: PaymentMethod; totalFare: number | string; pickupLabel: string; dropoffLabel: string };
+type Order = { type: string; paymentMethod: PaymentMethod; totalFare: number | string; rewardDiscount?: number | string; pickupLabel: string; dropoffLabel: string };
 export default async function CheckoutPage({ params, searchParams }: {
   params: Promise<{ id: string }>; searchParams: Promise<{ xendit?: string | string[] }>;
 }) {
@@ -23,7 +23,7 @@ export default async function CheckoutPage({ params, searchParams }: {
   const booking = checkout.draft?.booking ?? checkout.booking;
   const order = (checkout.draft?.bookingData ?? booking) as unknown as Order;
   if (!order) notFound();
-  const amount = Number(order.totalFare).toFixed(2);
+  const amount = cashDueForBooking(order.totalFare, order.rewardDiscount).toFixed(2);
   const xendit = checkout.xenditTestSession;
   const returnState = (await searchParams).xendit;
   const returned = !!xendit && (returnState === "return" || returnState === "cancel");
@@ -34,7 +34,7 @@ export default async function CheckoutPage({ params, searchParams }: {
   return <main className="min-h-dvh bg-muted/30 px-4 py-8 sm:py-12"><section className="max-w-lg mx-auto overflow-hidden rounded-3xl border bg-background shadow-sm">
     <header className="flex items-center justify-between border-b px-6 py-4"><Link href="/" className="text-lg font-bold text-primary">Fetch-It</Link><span className="flex items-center gap-1.5 text-xs text-muted-foreground"><LockKeyhole className="h-3.5 w-3.5" /> Checkout</span></header>
     <div className="p-6 space-y-6">
-      <div className="text-center space-y-2"><div className="mx-auto grid size-12 place-items-center rounded-full bg-primary/10 text-primary">{paid ? <CheckCircle2 /> : <Wallet />}</div><h1 className="text-2xl font-bold">{paid ? "Simulated payment successful" : "Complete simulated payment"}</h1>{!paid && <p className="text-sm text-muted-foreground">Confirm payment to book.</p>}<p className="text-4xl font-bold tracking-tight">₱{amount}</p></div>
+      <div className="text-center space-y-2"><div className="mx-auto grid size-12 place-items-center rounded-full bg-primary/10 text-primary">{paid ? <CheckCircle2 /> : <Wallet />}</div><h1 className="text-2xl font-bold">{paid ? "Simulated payment successful" : "Complete simulated payment"}</h1>{!paid && <p className="text-sm text-muted-foreground">Confirm payment to book.</p>}{Number(order.rewardDiscount) > 0 && <p className="text-sm text-muted-foreground">Fare ₱{Number(order.totalFare).toFixed(2)} · Voucher −₱{Number(order.rewardDiscount).toFixed(2)}</p>}<p className="text-4xl font-bold tracking-tight">₱{amount}</p></div>
       <div className="rounded-xl border p-4 space-y-3 text-sm"><div className="flex justify-between gap-3"><span className="text-muted-foreground">Payment method</span><strong>{PAYMENT_METHOD_LABEL[order.paymentMethod]}</strong></div><div className="flex justify-between gap-3"><span className="text-muted-foreground">Service</span><span>{order.type === "RIDE" ? "Ride" : "Delivery"}</span></div><div className="border-t pt-3 space-y-2"><p><span className="text-muted-foreground">From </span>{order.pickupLabel}</p><p><span className="text-muted-foreground">To </span>{order.dropoffLabel}</p></div>{booking && <p className="border-t pt-3 text-muted-foreground">Booking reference: {booking.refCode}</p>}</div>
       <p className="text-center text-xs text-muted-foreground">No money charged.</p>
       {xendit && checkout.draftId && <HostedCheckoutControls checkoutId={checkout.id} customerId={session.uid} draftId={checkout.draftId} bookingType={order.type}

@@ -36,13 +36,14 @@ import { SavedPlaces } from "../shared/saved-places";
 import { RequestError } from "../shared/request-error";
 import { useCustomerData } from "@/hooks/use-customer-data";
 import { useCustomerRewards } from "@/hooks/use-customer-rewards";
-import { REWARD_STORE, rewardQuote, type RewardSku, type RewardVoucherView } from "@/lib/reward-policy";
+import { bookingVoucherChoices } from "@/lib/customer-booking-vouchers";
+import { isRewardSku, REWARD_STORE, rewardQuote, type RewardVoucherView } from "@/lib/reward-policy";
 import { useOnlineStatus } from "@/hooks/use-online-status";
 import { readCustomerBooking } from "@/lib/offline-bookings";
 import { readSnapshot, saveSnapshot } from "@/lib/offline-data";
 import { customerResponse, CustomerRequestError } from "@/lib/customer-request";
 import { closeCheckout, checkoutIdFromUrl } from "@/lib/customer-checkout-client";
-import { isDemoPayment } from "@/lib/payment-policy";
+import { cashDueForBooking, isDemoPayment } from "@/lib/payment-policy";
 import { DiscardDraftDialog } from "./discard-draft-dialog";
 import type { FareBreakdown } from "@/lib/fare";
 import { useServiceArea } from "@/hooks/use-service-area";
@@ -417,7 +418,7 @@ export function CustomerDashboard({ bookingType = "DELIVERY" }: { bookingType?: 
     window.dispatchEvent(new Event(CUSTOMER_BOOKING_REFRESH));
     toast({
       title: recovered ? "Booking found" : "Booking requested",
-      description: recovered ? `${b.refCode} · ${customerStatusLabel(b.status, b.type)}` : b.scheduledAt && new Date(b.scheduledAt) > new Date() ? `${b.refCode} · Scheduled for ${formatPickupSchedule(b.scheduledAt)} (PH time). Matching starts at pickup time.` : `${b.refCode} · ${formatPeso(b.totalFare)} · ${
+      description: recovered ? `${b.refCode} · ${customerStatusLabel(b.status, b.type)}` : b.scheduledAt && new Date(b.scheduledAt) > new Date() ? `${b.refCode} · Scheduled for ${formatPickupSchedule(b.scheduledAt)} (PH time). Matching starts at pickup time.` : `${b.refCode} · ${formatPeso(cashDueForBooking(b.totalFare, b.rewardDiscount))} · ${
         b.rider ? (isRide ? "Driver matched!" : "Rider matched!") : (isRide ? "Searching for a driver…" : "Searching for a rider…")
       }`,
     });
@@ -703,7 +704,7 @@ function BookingForm({
   const [estimateError, setEstimateError] = useState<string | null>(null);
 
   const [paymentMethod, setPaymentMethod] = useCustomerData(userId, isRide ? "ride-payment-method" : "delivery-payment-method", "CASH", true);
-  const [rewardSelection, setRewardSelection] = useCustomerData<RewardVoucherView | null>(userId, isRide ? "ride-booking-voucher" : "delivery-booking-voucher", null, true);
+  const [selectedReward, setRewardSelection] = useCustomerData<RewardVoucherView | null>(userId, isRide ? "ride-booking-voucher" : "delivery-booking-voucher", null, true);
   const [submitting, setSubmitting] = useState(false);
   const [locationFeedback, setLocationFeedback] = useState<{target: "pickup" | "dropoff"; message: string} | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -726,18 +727,12 @@ function BookingForm({
     window.history.replaceState(window.history.state, "", url);
     paymentSelect.current?.focus();
   }, []);
-  const cashRewards = paymentMethod === "CASH";
-  const { rewards, rewardStatus, refreshRewards } = useCustomerRewards(userId, step === 3 && cashRewards && connected);
-  const selectedReward = cashRewards ? rewardSelection : null;
-  const eligibleVouchers = new Map<RewardSku, RewardVoucherView>();
-  if (cashRewards && rewards?.enabled && estimate) {
-    for (const voucher of rewards.vouchers) {
-      if ((!eligibleVouchers.has(voucher.sku) || voucher.id === selectedReward?.id) && rewardQuote(voucher.sku, bookingType, vehicleClass, estimate.fare.totalFare)) eligibleVouchers.set(voucher.sku, voucher);
-    }
-  }
-  const appliedReward = rewards?.enabled && estimate && selectedReward &&
-    (eligibleVouchers.get(selectedReward.sku)?.id === selectedReward.id || pendingSubmission)
-    ? rewardQuote(selectedReward.sku, bookingType, vehicleClass, estimate.fare.totalFare) : null;
+  const { rewards, rewardStatus, refreshRewards } = useCustomerRewards(userId, step === 3 && connected);
+  const voucherChoices = step === 3 && rewards?.enabled
+    ? bookingVoucherChoices(rewards.vouchers, selectedReward, bookingType, vehicleClass, estimate?.fare.totalFare) : [];
+  const selectedChoice = selectedReward && voucherChoices.find(({ voucher }) => voucher.id === selectedReward.id && voucher.sku === selectedReward.sku);
+  const appliedReward = selectedChoice?.quote ?? (rewards?.enabled && estimate && selectedReward && pendingSubmission && isRewardSku(selectedReward.sku)
+    ? rewardQuote(selectedReward.sku, bookingType, vehicleClass, estimate.fare.totalFare) : null);
   const [reviewDraft, setReviewDraft] = useState<typeof draft | null>(null);
   const [pinPicker, setPinPicker] = useState<"pickup" | "dropoff" | null>(null);
   const [pickerZoom, setPickerZoom] = useState<number>();
@@ -1004,6 +999,7 @@ function BookingForm({
         if (action === "discard") discardSavedDraft();
         else {
           setPendingSubmission(null);
+          refreshRewards();
           window.requestAnimationFrame(() => paymentSelect.current?.focus());
         }
         return;
@@ -1047,7 +1043,7 @@ function BookingForm({
     try {
       const body = JSON.stringify({
           routeQuote: estimate.routeQuote,
-          paymentMethod: pendingOnline ? pendingPaymentMethod : paymentMethod,
+          paymentMethod: appliedReward?.due === 0 ? "CASH" : pendingOnline ? pendingPaymentMethod : paymentMethod,
           type: bookingType,
           passengers: isRide ? Number(passengers) : undefined,
           pickup: { lat: Number(pickupLat), lng: Number(pickupLng), label: pickupLabel },
@@ -1240,10 +1236,63 @@ function BookingForm({
     );
   }
 
+  function voucherPicker() {
+    if (rewards && !rewards.enabled && !selectedReward) return null;
+    const hasVouchers = voucherChoices.length > 0;
+    const checking = rewardStatus === "checking";
+    const failed = connected && rewardStatus === "reconnecting";
+    if (!hasVouchers && !selectedReward && !failed && (!checking || rewards)) return null;
+    const available = voucherChoices.filter(choice => choice.quote);
+    const unavailable = voucherChoices.filter(choice => !choice.quote);
+    const placeholder = selectedReward ? "No voucher"
+      : available.length ? `Choose a voucher (${available.length})`
+      : estimate ? "No eligible vouchers" : "Waiting for fare";
+    const invalid = !!selectedReward && !appliedReward && !!estimate;
+    const hint = invalid ? selectedChoice?.reason ?? (checking ? "Checking voucher…" : "Voucher unavailable. Choose another or remove it.")
+      : selectedReward && !estimate ? "Waiting for fare"
+      : !available.length && unavailable.length === 1 ? `${unavailable[0].title} · ${unavailable[0].reason}`
+      : null;
+    return (
+      <div className="space-y-1.5 text-sm">
+        {(hasVouchers || selectedReward) && <>
+          <Label htmlFor="booking-reward">Voucher</Label>
+          <select
+            id="booking-reward"
+            className="min-h-12 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-base"
+            aria-describedby={hint ? "booking-reward-hint" : undefined}
+            aria-invalid={invalid}
+            value={selectedReward?.id ?? ""}
+            disabled={submitting || pendingOnline || needsStatusCheck}
+            onChange={event => {
+              setRewardSelection(available.find(({ voucher }) => voucher.id === event.target.value)?.voucher ?? null);
+              setError(null);
+            }}
+          >
+            <option value="">{placeholder}</option>
+            {selectedReward && !selectedChoice && <option disabled value={selectedReward.id}>{REWARD_STORE[selectedReward.sku]?.title ?? "Saved voucher"}</option>}
+            {available.map(({ voucher, title }) => <option key={voucher.id} value={voucher.id}>{title}</option>)}
+            {unavailable.map(({ voucher, title, reason }) => <option disabled key={voucher.id} value={voucher.id}>{title} · {reason}</option>)}
+          </select>
+          {hint && <p id="booking-reward-hint" role="status" className="text-muted-foreground">{hint}</p>}
+        </>}
+        {checking && !rewards && !selectedReward && <p role="status" className="text-muted-foreground">Checking vouchers…</p>}
+        {failed && <div className="flex items-center justify-between gap-2">
+          <span role="status">Couldn’t refresh vouchers.</span>
+          <Button type="button" variant="ghost" disabled={submitting || needsStatusCheck} onClick={refreshRewards}>Retry</Button>
+        </div>}
+        {appliedReward && estimate && <dl className="space-y-1 tabular-nums">
+          <div className="flex justify-between gap-3"><dt>Original fare</dt><dd>{formatPeso(estimate.fare.totalFare)}</dd></div>
+          <div className="flex justify-between gap-3"><dt>Voucher</dt><dd>−{formatPeso(appliedReward.discount)}</dd></div>
+        </dl>}
+      </div>
+    );
+  }
+
   function paymentOptions() {
+    if (!pendingOnline && appliedReward?.due === 0) return <p className="text-sm font-medium">Covered by voucher</p>;
     return <div className="space-y-1.5">
       <Label htmlFor="payment-method">Payment method</Label>
-      <select id="payment-method" ref={paymentSelect} className="min-h-12 w-full rounded-lg border border-input bg-background px-3 text-base" value={pendingOnline ? pendingPaymentMethod : paymentMethod} disabled={submitting || attemptStatus === "checking" || pendingOnline || needsStatusCheck} onChange={event => setPaymentMethod(event.target.value)}>
+      <select id="payment-method" ref={paymentSelect} className="min-h-12 w-full rounded-lg border border-input bg-background px-3 text-base" value={pendingOnline ? pendingPaymentMethod : paymentMethod} disabled={submitting || attemptStatus === "checking" || pendingOnline || needsStatusCheck} onChange={event => { setPaymentMethod(event.target.value); setError(null); }}>
         <option value="CASH">{isRide ? "Cash — pay your driver" : "Cash — pay at drop-off"}</option><option value="DEMO_GCASH">GCash (test mode)</option><option value="DEMO_MAYA">Maya (test mode)</option><option value="DEMO_BANK">Card (test mode)</option>
       </select>
       {pendingOnline
@@ -1446,7 +1495,10 @@ function BookingForm({
       {step === 3 && (
         <div className={cn("space-y-2.5 sm:space-y-4", mobileBooking && bookingStyles.tripSheet, mobileBooking && MOBILE_BOOKING_SHEET_REVEAL)}>
           {mobileBooking && <h2 className={bookingStyles.sheetTitle}>Review booking</h2>}
-          {mobileBooking ? <>{paymentOptions()}{reviewFeedback}</> : routeSummary()}
+          {!mobileBooking && routeSummary()}
+          {paymentOptions()}
+          {mobileBooking && reviewFeedback}
+          {voucherPicker()}
           <section aria-label="Booking details summary" className={cn("rounded-xl bg-muted/30 p-3", bookingStyles.reviewCard)}>
             <div className="flex items-start justify-between gap-2">
               {mobileBooking && <span className={bookingStyles.addressIcon} aria-hidden="true"><ServiceIcon /></span>}
@@ -1460,27 +1512,6 @@ function BookingForm({
             </div>
           </section>
 
-          {cashRewards && (rewards?.enabled || selectedReward) && (
-            <details className="rounded-lg border bg-card px-3 text-sm" open={selectedReward && !appliedReward ? true : undefined}>
-              <summary className="min-h-12 cursor-pointer py-3 font-medium">{appliedReward ? "Reward applied" : "Apply a reward"}</summary>
-              <div className="space-y-2 pb-3">
-              <Label htmlFor="booking-reward" className="sr-only">Reward voucher</Label>
-              <select id="booking-reward" className="w-full rounded-md border bg-background p-3" aria-describedby="booking-reward-hint" value={selectedReward?.id ?? ""} disabled={submitting || needsStatusCheck} onChange={event => setRewardSelection([...eligibleVouchers.values()].find(voucher => voucher.id === event.target.value) ?? null)}>
-                <option value="">No voucher</option>
-                {selectedReward && eligibleVouchers.get(selectedReward.sku)?.id !== selectedReward.id && <option value={selectedReward.id}>{REWARD_STORE[selectedReward.sku]?.title ?? "Saved voucher"}</option>}
-                {[...eligibleVouchers.values()].map(voucher => <option key={voucher.id} value={voucher.id}>{REWARD_STORE[voucher.sku].title}</option>)}
-              </select>
-              <p id="booking-reward-hint" className="text-xs text-muted-foreground">{selectedReward && !appliedReward ? "Choose an eligible voucher or continue without one." : rewardStatus !== "connected" ? "We’ll check your voucher when you confirm." : eligibleVouchers.size ? "Use one voucher from My Rewards." : "Get vouchers in the Rewards Store."}</p>
-              {appliedReward && estimate && <dl className="space-y-1 tabular-nums">
-                <div className="flex justify-between gap-3"><dt>Original fare</dt><dd>{formatPeso(estimate.fare.totalFare)}</dd></div>
-                <div className="flex justify-between gap-3"><dt>Fetch-It reward</dt><dd>−{formatPeso(appliedReward.discount)}</dd></div>
-                <div className="flex justify-between gap-3 font-semibold"><dt>Cash due</dt><dd>{formatPeso(appliedReward.due)}</dd></div>
-              </dl>}
-              </div>
-            </details>
-          )}
-          {!mobileBooking && paymentOptions()}
-
           {estimate && <BookingFareBreakdown estimate={estimate} bookingType={bookingType} pricedPassengers={isRide && vehicleClass === "TRICYCLE" ? Number(passengers) : 1} />}
           {mobileBooking && routeSummary()}
           {discardAction()}
@@ -1491,7 +1522,7 @@ function BookingForm({
 
       {/* Navigation */}
       {(!mobileBooking || step >= 2) && <div key={mobileBooking ? step : undefined} className={cn("shrink-0 space-y-3 border-t bg-background px-4 py-3 sm:px-6", bookingStyles.footer, mobileBooking && MOBILE_BOOKING_SHEET_REVEAL)}>
-      {step === 3 && <div className="flex items-baseline justify-between gap-2" role="status"><span className="text-sm font-medium">{appliedReward ? "Cash due" : "Estimated fare"}</span><strong className="text-xl tabular-nums">{estimate ? formatPeso(appliedReward?.due ?? estimate.fare.totalFare) : "—"}</strong></div>}
+      {step === 3 && <div className="flex items-baseline justify-between gap-2" role="status"><span className="text-sm font-medium">{appliedReward ? "Amount due" : "Estimated fare"}</span><strong className="text-xl tabular-nums">{estimate ? formatPeso(appliedReward?.due ?? estimate.fare.totalFare) : "—"}</strong></div>}
       {step === 3 && error && <p role="alert" className="flex items-start gap-2 text-sm text-destructive"><AlertCircle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />{error}</p>}
       {!mobileBooking && reviewFeedback}
       {submitting && <SlowRequestFeedback message="Still sending your booking. Keep this screen open." />}
@@ -1522,7 +1553,7 @@ function BookingForm({
         ) : (
           <Button type="button" className={cn("min-h-14 min-w-0 px-3 text-base", mobileBooking && bookingStyles.primaryAction)} onClick={handleConfirmBooking} disabled={!connected || submitting || estimating || !estimate || estimatedKey !== fareKey || !canEstimate()} aria-describedby={connected ? undefined : "booking-reconnect-hint"}>
             {submitting ? <FetchItLoader className="h-4 w-4" /> : <CheckCircle2 className="h-4 w-4" />}
-            {submitting ? "Submitting…" : (pendingOnline ? pendingPaymentMethod : paymentMethod) === "CASH" ? "Confirm booking" : "Continue to payment"}
+            {submitting ? "Submitting…" : appliedReward?.due === 0 || (pendingOnline ? pendingPaymentMethod : paymentMethod) === "CASH" ? "Confirm booking" : "Continue to payment"}
           </Button>
         )}
       </DialogFooter>

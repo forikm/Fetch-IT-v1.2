@@ -19,7 +19,7 @@ import { BookingActions } from "../shared/booking-actions";
 import { RidePickupOtp } from "./ride-pickup-otp";
 import { CancelBooking } from "../shared/cancel-booking";
 import { useRideLocation } from "@/hooks/use-ride-location";
-import { customerPaymentVisible } from "@/lib/payment-policy";
+import { cashDueForBooking, customerPaymentVisible } from "@/lib/payment-policy";
 import { useBookingRouteChange } from "@/hooks/use-booking-route-change";
 import { RouteChangeRequest } from "./route-change-request";
 
@@ -91,7 +91,7 @@ export function RideTrackingView({ ride, onClose, onUpdated, onCancelled, readOn
         </details>
       </section>
       <details className="group border-b text-sm"><summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 font-medium [&::-webkit-details-marker]:hidden"><span>Ride options</span><ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-open:rotate-180" /></summary>
-        <div className="space-y-4 pb-4"><div className="space-y-3">{!hasPaymentSummary && !showPayment && <p className="flex justify-between gap-3"><span>{ride.paymentMethod === "CASH" ? "Cash fare" : "Fare"}</span><strong>{formatPeso(ride.totalFare)}</strong></p>}<p>{ride.passengers} {ride.passengers === 1 ? "passenger" : "passengers"}</p>{ride.etaMinutes != null && <p className="text-sm text-muted-foreground">{routeTimeLabel("RIDE")}: about {ride.etaMinutes} min</p>}</div>
+        <div className="space-y-4 pb-4"><div className="space-y-3">{!hasPaymentSummary && !showPayment && <p className="flex justify-between gap-3"><span>{ride.paymentMethod === "CASH" ? "Cash fare" : "Fare"}</span><strong>{formatPeso(cashDueForBooking(ride.totalFare, ride.rewardDiscount))}</strong></p>}<p>{ride.passengers} {ride.passengers === 1 ? "passenger" : "passengers"}</p>{ride.etaMinutes != null && <p className="text-sm text-muted-foreground">{routeTimeLabel("RIDE")}: about {ride.etaMinutes} min</p>}</div>
         {status !== "CANCELLED" && <BookingTimeline status={status} type="RIDE" confirmations={ride} pickupStage={ride.pickupStage} hideStatus />}
         {ride.rider?.totalDeliveries != null && <dl className="flex justify-between text-sm"><dt>Driver’s completed bookings</dt><dd>{ride.rider.totalDeliveries}</dd></dl>}
         {!showPayment && <BookingActions booking={ride} readOnly={readOnly} hidePayment={hasPaymentSummary} />}

@@ -34,7 +34,10 @@ export function rewardQuote(sku: RewardSku, bookingType: string, vehicle: string
   const rule = REWARD_RULES[vehicle];
   const item = REWARD_STORE[sku];
   if (fareCents === null) return null;
-  if (sku === "STANDARD_RIDE" && bookingType === "RIDE" && fareCents <= rule.standardFare * 100) return { discount: fareCents / 100, due: 0 };
+  if (sku === "STANDARD_RIDE" && bookingType === "RIDE") {
+    const discountCents = Math.min(fareCents, rule.standardFare * 100);
+    return { discount: discountCents / 100, due: (fareCents - discountCents) / 100 };
+  }
   if (item.vehicle === vehicle && fareCents > rule.discount * 100) return { discount: rule.discount, due: (fareCents - rule.discount * 100) / 100 };
   return null;
 }

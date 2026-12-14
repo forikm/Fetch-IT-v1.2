@@ -26,9 +26,9 @@ const logic = compile("src/lib/booking-wait.ts", {
 const element = (type, props) => ({ type, props });
 const nodes = node => !node || typeof node !== "object" ? [] : Array.isArray(node) ? node.flatMap(nodes) : [node, ...nodes(node.props?.children)];
 
-function harness({ online = true, paused = false, released = false, paymentMethod = "CASH", paymentStatus } = {}) {
+function harness({ online = true, paused = false, released = false, paymentMethod = "CASH", paymentStatus, totalFare = 85, rewardDiscount } = {}) {
   const booking = {
-    id: "one", type: "RIDE", status: "PENDING", paymentMethod, paymentStatus, totalFare: 85,
+    id: "one", type: "RIDE", status: "PENDING", paymentMethod, paymentStatus, totalFare, rewardDiscount,
     createdAt: new Date(Date.now() - 60_000).toISOString(), riderReleasedAt: released ? new Date().toISOString() : null,
   };
   let index = 0;
@@ -96,7 +96,7 @@ test("a released driver still offers keep looking and cancellation", () => {
 });
 
 test("cancelled bookings present the refund and no-charge note in the single status card", () => {
-  const tree = harness({ paymentMethod: "DEMO_MAYA", paymentStatus: "REFUNDED" }).render("CANCELLED");
+  const tree = harness({ paymentMethod: "DEMO_MAYA", paymentStatus: "REFUNDED", totalFare: 500, rewardDiscount: 130 }).render("CANCELLED");
   const cards = tree.filter(node => node.type === "article");
   assert.equal(cards.length, 1);
   assert.equal(cards[0].props.title, "Booking cancelled");
@@ -104,6 +104,7 @@ test("cancelled bookings present the refund and no-charge note in the single sta
   const text = nodes(cards[0]).flatMap(node => [node.props?.children].flat().filter(value => typeof value === "string"));
   assert.equal(text.filter(value => value === "Simulated refund").length, 1);
   assert(text.includes("Maya"));
+  assert(text.join("").includes("₱370"));
   assert(text.includes("No money was charged."));
   assert.equal(tree.some(node => node.props?.["aria-label"] === "Booking payment"), false);
 });
@@ -125,4 +126,14 @@ test("the customer match milestone comes from the current rider's acceptance eve
   assert.equal(bookingWithPickupStage({ ...base, riderId, createdAt, events: [acceptance] }).matchedBeforeAcceptance, true);
   assert.equal(bookingWithPickupStage({ ...base, riderId, createdAt, events: [{ ...acceptance, riderId: "previous" }] }).matchedBeforeAcceptance, false);
   assert.equal(bookingWithPickupStage({ ...base, riderId, createdAt, events: [{ ...acceptance, fromStatus: "PENDING" }] }).matchedBeforeAcceptance, false);
+});
+
+test("waiting and accepted rides show the balance after the voucher", () => {
+  for (const status of ["PENDING", "ACCEPTED"]) {
+    for (const [totalFare, due] of [[500, 370], [130, 0]]) {
+      const tree = harness({ paymentMethod: "CASH", totalFare, rewardDiscount: 130 }).render(status);
+      assert.ok(tree.some(n => n.type === "strong" && n.props.children === "₱" + due));
+      assert.ok(tree.some(n => n.props?.children === (due ? "Pay your driver at drop-off" : "No cash due")));
+    }
+  }
 });

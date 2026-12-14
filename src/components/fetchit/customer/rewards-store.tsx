@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCustomerData } from "@/hooks/use-customer-data";
 import { useOnlineStatus } from "@/hooks/use-online-status";
 import { customerResponse } from "@/lib/customer-request";
+import { VEHICLES } from "@/lib/constants";
 import { REWARD_RULES, REWARD_SKUS, REWARD_STORE, type RewardsView, type RewardSku } from "@/lib/reward-policy";
 import { CarIcon } from "../shared/car-icon";
 import { MotorcycleIcon } from "../shared/motorcycle-icon";
@@ -24,6 +25,22 @@ const REWARD_ICONS = {
   STANDARD_RIDE: Ticket,
 } satisfies Record<RewardSku, ComponentType<RewardIconProps>>;
 const pointFormat = new Intl.NumberFormat("en-PH");
+
+function FreeRideLimits() {
+  return (
+    <dl className="grid grid-cols-3 gap-1 text-sm tabular-nums">
+      {DISCOUNTS.map(sku => {
+        const vehicle = REWARD_STORE[sku].vehicle;
+        return (
+          <div key={vehicle}>
+            <dt className="text-xs">{VEHICLES[vehicle].label}</dt>
+            <dd className="font-semibold">Up to ₱{REWARD_RULES[vehicle].standardFare}</dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
 
 export function RewardsStore({ userId, wallet, onExchange }: { userId: string; wallet: RewardsView; onExchange: (wallet: RewardsView) => void }) {
   const online = useOnlineStatus();
@@ -120,12 +137,12 @@ export function RewardsStore({ userId, wallet, onExchange }: { userId: string; w
                 <div className="flex items-center justify-between gap-3 px-4 py-3">
                   <div>
                     <h3 id="free-ride-reward" className="text-xl leading-tight font-semibold tracking-tight">{REWARD_STORE[FREE_RIDE].title}</h3>
-                    <p className="mt-1 text-sm">Motorcycle, Tricycle or Car</p>
+                    <p className="mt-1 text-sm">Rides only · Cash or online</p>
                   </div>
                   <Ticket aria-hidden="true" className="mr-1 size-12 shrink-0 -rotate-12 text-[var(--ticket-accent)]" strokeWidth={1.25} />
                 </div>
                 <div className={`${styles.ticketStub} px-4 pt-3 pb-4`}>
-                  <p className="text-xs leading-snug tabular-nums">Fare limits · ₱{REWARD_RULES.MOTORCYCLE.standardFare} Motorcycle · ₱{REWARD_RULES.TRICYCLE.standardFare} Tricycle · ₱{REWARD_RULES.SEDAN.standardFare} Car</p>
+                  <FreeRideLimits />
                   {exchangeButton(FREE_RIDE, "mt-3 min-h-12 w-full sm:min-h-12")}
                 </div>
               </article>
@@ -139,7 +156,7 @@ export function RewardsStore({ userId, wallet, onExchange }: { userId: string; w
                         <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-muted"><Icon aria-hidden="true" className="size-5" /></span>
                         <div>
                           <h4 className="text-sm leading-tight font-semibold">{REWARD_STORE[sku].title}</h4>
-                          <p className="mt-1 text-xs leading-tight text-muted-foreground">Ride or delivery</p>
+                          <p className="mt-1 text-xs leading-tight text-muted-foreground">Rides or deliveries · Cash or online</p>
                         </div>
                       </div>
                       {exchangeButton(sku, "min-h-12 px-2.5 text-xs tabular-nums sm:min-h-12 sm:px-3")}
@@ -160,10 +177,11 @@ export function RewardsStore({ userId, wallet, onExchange }: { userId: string; w
                     const count = wallet.vouchers.filter(voucher => voucher.sku === sku).length;
                     const Icon = REWARD_ICONS[sku];
                     return count > 0 && (
-                      <li key={sku} className="flex items-center gap-3 py-2 text-sm">
+                      <li key={sku} className="flex flex-wrap items-center gap-3 py-2 text-sm">
                         <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-muted"><Icon aria-hidden="true" className="size-5" /></span>
                         <span className="flex-1 font-semibold">{REWARD_STORE[sku].title}</span>
                         <span className="shrink-0 text-muted-foreground tabular-nums">{count} available</span>
+                        {sku === FREE_RIDE && <div className="w-full"><FreeRideLimits /></div>}
                       </li>
                     );
                   })}

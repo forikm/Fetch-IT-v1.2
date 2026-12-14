@@ -24,7 +24,7 @@ function load(file, mocks) {
   } });
   return exports;
 }
-const bookingWait = load("../src/lib/booking-wait.ts", { "./job-expiry": load("../src/lib/job-expiry.ts", {}) });
+const bookingWait = load("../src/lib/booking-wait.ts", { "./payment-policy": paymentPolicy, "./job-expiry": load("../src/lib/job-expiry.ts", {}) });
 function nodes(node) {
   if (!node || typeof node !== "object") return [];
   if (Array.isArray(node)) return node.flatMap(nodes);
@@ -89,6 +89,8 @@ test("ride details show the rider profile, local position, and consolidated safe
   const booking = { ...ride, pickupLabel: "Magic Lingayen", dropoffLabel: "Baybay Elementary School", matchedBeforeAcceptance: true, paymentMethod: "CASH", rider: { ...ride.rider, phone: "+639171234567", vehiclePlate: "ABC 123", totalDeliveries: 24 } };
   const render = status => nodes(RideTrackingView({ ride: { ...booking, status }, onClose() {}, onUpdated() {} }));
   const tree = render("ACCEPTED");
+  const discounted = nodes(RideTrackingView({ ride: { ...booking, status: "ACCEPTED", totalFare: 500, rewardDiscount: 60 }, onClose() {}, onUpdated() {} }));
+  assert(discounted.some(node => node.type === "strong" && node.props.children === bookingUi.formatPeso(440)));
   assert.equal(trackingEnabled, true);
   assert.equal(tree.find(node => node.type === "LiveTrackingMap").props.customer, local);
   assert.equal(tree.find(node => node.type === "LiveTrackingMap").props.riderName, booking.rider.name);

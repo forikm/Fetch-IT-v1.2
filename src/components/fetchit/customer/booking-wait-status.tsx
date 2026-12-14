@@ -44,7 +44,7 @@ export function BookingWaitStatus({ booking, updatesPaused = false, onUpdated, o
   const replacement = feedback?.kind === "replacement";
   const showReplacementChoice = replacement && acknowledgedRelease !== booking.riderReleasedAt && !paused;
   const title = replacement && !showReplacementChoice ? `Finding another ${person}` : feedback?.title;
-  const totalFare = booking.totalFare;
+  const totalFare = payment?.due ?? booking.totalFare;
   const showPaymentCard = showPayment && payment && totalFare !== undefined &&
     (waiting || booking.status === "ACCEPTED" || !!ended);
   const actions = (feedback || accepted) && (onCancelled || showReplacementChoice) && <div className={`${styles.actions} grid gap-2 ${showPayment ? "[&>button]:w-full" : "sm:flex sm:flex-wrap"}`}>

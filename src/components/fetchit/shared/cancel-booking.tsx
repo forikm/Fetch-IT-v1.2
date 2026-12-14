@@ -8,10 +8,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { useOnlineStatus } from "@/hooks/use-online-status";
 import { customerResponse } from "@/lib/customer-request";
 import { formatPeso } from "@/lib/customer-booking-ui";
-import { isDemoPayment } from "@/lib/payment-policy";
+import { cashDueForBooking, isDemoPayment } from "@/lib/payment-policy";
 import type { Booking } from "../customer/customer-dashboard";
 const reasons = ["Booked by mistake", "Plans changed", "Waiting too long", "Wrong pickup or destination", "My driver asked me to cancel", "Other"];
-type CancellableBooking = { id: string; paymentMethod?: string; paymentStatus?: Booking["paymentStatus"]; totalFare?: number };
+type CancellableBooking = { id: string; paymentMethod?: string; paymentStatus?: Booking["paymentStatus"]; totalFare?: number; rewardDiscount?: number };
 
 export function CancelBooking({ booking, readOnly, onCancelled }: { booking: CancellableBooking; readOnly?: boolean; onCancelled: (booking: Partial<Booking>) => void }) {
   const online = useOnlineStatus();
@@ -28,7 +28,7 @@ export function CancelBooking({ booking, readOnly, onCancelled }: { booking: Can
   const action = offersRefund ? "Refund and cancel" : "Cancel booking";
   const refundDescription = booking.totalFare === undefined
     ? "We’ll record a simulated refund. No money was charged."
-    : formatPeso(booking.totalFare) + " simulated refund. No money was charged.";
+    : formatPeso(cashDueForBooking(booking.totalFare, booking.rewardDiscount)) + " simulated refund. No money was charged.";
   useEffect(() => {
     if (!open || !online || readOnly) return;
     const request = new AbortController();
@@ -41,7 +41,7 @@ export function CancelBooking({ booking, readOnly, onCancelled }: { booking: Can
   return <>
     <Button size="sm" variant="outline" disabled={readOnly || !online} className="min-h-12" onClick={() => { setError(""); setPolicy(null); setOpen(true); }}>{action}</Button>
     <Dialog open={open} onOpenChange={value => { if (!pending.current) setOpen(value); }}>
-      <DialogContent><DialogHeader><DialogTitle>{offersRefund ? "Refund and cancel?" : "Cancel this booking?"}</DialogTitle><DialogDescription>{offersRefund ? refundDescription : "Any assigned driver or rider will be notified."}</DialogDescription></DialogHeader>
+      <DialogContent><DialogHeader><DialogTitle>{offersRefund ? "Refund and cancel?" : "Cancel this booking?"}</DialogTitle><DialogDescription>{offersRefund ? refundDescription : "Any assigned driver or rider will be notified."}{!!booking.rewardDiscount && " Your voucher will be returned."}</DialogDescription></DialogHeader>
         <form className="space-y-4" onSubmit={async event => {
           event.preventDefault();
           if (pending.current || readOnly || !online) return;
@@ -56,11 +56,11 @@ export function CancelBooking({ booking, readOnly, onCancelled }: { booking: Can
                 : null;
             const updated = result.booking;
             if (updated.status === "CANCELLED" && updated.paymentStatus === "REFUNDED" && isDemoPayment(updated.paymentMethod ?? "")) {
-              const amount = updated.totalFare === undefined ? "" : formatPeso(updated.totalFare) + " refunded. ";
+              const amount = updated.totalFare === undefined ? "" : formatPeso(cashDueForBooking(updated.totalFare, updated.rewardDiscount ?? booking.rewardDiscount)) + " refunded. ";
               toast({
                 variant: restriction?.variant ?? "success",
                 title: "Simulated refund successful",
-                description: amount + "Booking cancelled. No money was charged." + (restriction ? " " + restriction.description : ""),
+                description: amount + (booking.rewardDiscount ? "Voucher returned. No money was charged." : "Booking cancelled. No money was charged.") + (restriction ? " " + restriction.description : ""),
                 duration: restriction ? 9000 : 6500, priority: "high",
               });
             } else if (restriction) {

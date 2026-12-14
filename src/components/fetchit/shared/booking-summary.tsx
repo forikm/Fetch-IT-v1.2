@@ -9,6 +9,7 @@ import { useAppStore } from "@/lib/store";
 import { BookingActions } from "./booking-actions";
 import { StatusBadge } from "./status-badge";
 import { Button } from "@/components/ui/button";
+import { cashDueForBooking } from "@/lib/payment-policy";
 import { formatPeso } from "@/lib/customer-booking-ui";
 
 type SummaryBooking = WaitingBooking & Pick<Booking, "refCode" | "pickupLabel" | "dropoffLabel" | "totalFare" | "customerDropoffConfirmedAt" | "riderId" | "rider">;
@@ -29,7 +30,7 @@ export function BookingSummary({ booking, onRepeat, onDetails, onUpdated, onCanc
     </div>
     {!hasPaymentSummary && booking.status !== "CANCELLED" && <div className="flex flex-wrap items-center justify-between gap-2">
       {!hasFeedback && <StatusBadge status={booking.status} type={booking.type} />}
-      <span className="text-base font-semibold tabular-nums">{formatPeso(booking.totalFare)}</span>
+      <span className="text-base font-semibold tabular-nums">{formatPeso(cashDueForBooking(booking.totalFare, booking.rewardDiscount))}</span>
     </div>}
     {completedDelivery && online && !offlineAccess && <Button className="w-full" onClick={onDetails}>View delivery proof</Button>}
     {completedDelivery && <DeliveryReceipt key={booking.id} bookingId={booking.id} />}

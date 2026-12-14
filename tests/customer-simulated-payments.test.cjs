@@ -14,28 +14,58 @@ function load(file,mocks={},globals={},extra=""){
 const constants=load("src/lib/constants.ts");
 function nodes(node){return !node||typeof node!=="object"?[]:Array.isArray(node)?node.flatMap(nodes):[node,...nodes(node.props?.children)];}
 const text=tree=>nodes(tree).flatMap(n=>[n.props?.children].flat().filter(v=>typeof v==="string"||typeof v==="number")).join(" ");
-test("production ride and delivery forms offer every simulated method and retain the saved selection",()=>{
- for(const bookingType of ["RIDE","DELIVERY"])for(const method of ["DEMO_GCASH","DEMO_MAYA","DEMO_BANK"]){
-  let selected=method;
-  const {BookingForm}=load("src/components/fetchit/customer/customer-dashboard.tsx",{
-   react:{useState:initial=>{const value=typeof initial==="function"?initial():initial;return [value===0?3:value,()=>{}];},useRef:value=>({current:value}),useEffect(){},useMemo:fn=>fn()},
-   "@/lib/constants":constants,
-   "@/lib/store":{useAppStore:selector=>selector({user:{id:"customer"},offlineAccess:false})},
-   "@/hooks/use-toast":{useToast:()=>({toast(){}})},
-   "@/hooks/use-online-status":{useOnlineStatus:()=>true},
-   "@/hooks/use-service-area":{useServiceArea:()=>({area:{serviceAreaMessage:()=>null}})},
-   "@/hooks/use-customer-data":{useCustomerData:(_,key,initial)=>key.endsWith("payment-method")?[selected,value=>{selected=value;}]:[initial,()=>{}]},
-   "@/lib/customer-booking-ui":{routeTimeLabel:()=>"Trip duration"},
-  },{process:{env:{NODE_ENV:"production"}}},"\nexports.BookingForm=BookingForm;");
-  const tree=BookingForm({bookingType,initialBooking:null,onCreate(){},onCancel(){}});
-  const selector=nodes(tree).find(n=>n.props?.id==="payment-method");
-  assert.equal(selector.props.value,method);
-  assert.deepEqual(nodes(selector).filter(n=>n.type==="option").map(n=>n.props.value),["CASH","DEMO_GCASH","DEMO_MAYA","DEMO_BANK"]);
-  assert.match(text(tree),/No money is charged/);
-  assert.equal(nodes(selector).filter(n=>n.type==="option"&&text(n).includes("simulated")).length,3);
-  selector.props.onChange({target:{value:"DEMO_BANK"}});
-  assert.equal(selected,"DEMO_BANK");
- }
+const paymentPolicy = load("src/lib/payment-policy.ts");
+const rewardPolicy = load("src/lib/reward-policy.ts", { "./payment-policy": paymentPolicy });
+const voucherLogic = load("src/lib/customer-booking-vouchers.ts", { "./reward-policy": rewardPolicy });
+function review(bookingType, method, mobile = true) {
+  let selected = method;
+  const { BookingForm } = load("src/components/fetchit/customer/customer-dashboard.tsx", {
+    react: {
+      useState: initial => [typeof initial === "function" ? initial() : initial, () => {}],
+      useRef: value => ({current: value}), useEffect() {}, useMemo: fn => fn(), useSyncExternalStore: () => mobile,
+    },
+    "@/lib/constants": constants, "@/lib/payment-policy": paymentPolicy,
+    "@/lib/reward-policy": rewardPolicy, "@/lib/customer-booking-vouchers": voucherLogic,
+    "@/lib/utils": { cn: (...classes) => classes.filter(Boolean).join(" ") },
+    "@/lib/store": { useAppStore: selector => selector({user: {id: "customer"}, offlineAccess: false}) },
+    "@/hooks/use-toast": { useToast: () => ({toast() {}}) },
+    "@/hooks/use-online-status": { useOnlineStatus: () => true },
+    "@/hooks/use-service-area": { useServiceArea: () => ({area: {serviceAreaMessage: () => null}}) },
+    "@/hooks/use-customer-rewards": { useCustomerRewards: (_, active) => {
+      assert.equal(active, true);
+      return { rewards: { enabled: true, vouchers: [{id:"one", sku:"MOTORCYCLE_DISCOUNT"}] }, rewardStatus: "connected" };
+    }},
+    "@/hooks/use-customer-data": { useCustomerData: (_, key, initial) => {
+      if (key.endsWith("payment-method")) return [selected, value => { selected = value; }];
+      if (key.endsWith("draft")) return [{...initial, pickupLabel:"Pickup", dropoffLabel:"Destination"}, () => {}];
+      return [initial, () => {}];
+    }},
+    "@/lib/customer-booking-ui": {routeTimeLabel: () => "Trip duration"},
+  }, {window: {location: {search:"?review=payment"}}}, "\nexports.BookingForm=BookingForm;");
+  return {
+    render: () => BookingForm({bookingType, initialBooking:null, onCreate(){}, onCancel(){}}),
+    getMethod: () => selected,
+  };
+}
+test("rides and deliveries show owned vouchers for every online method and cash", () => {
+  for (const type of ["RIDE","DELIVERY"]) for (const mobile of [true, false]) {
+    for (const method of ["DEMO_GCASH","DEMO_MAYA","DEMO_BANK"]) {
+      const form = review(type, method, mobile);
+      const tree = form.render();
+      const selector = nodes(tree).find(n => n.props?.id === "payment-method");
+      assert.equal(selector.props.value, method);
+      assert.deepEqual(nodes(selector).filter(n => n.type === "option").map(n => n.props.value), ["CASH","DEMO_GCASH","DEMO_MAYA","DEMO_BANK"]);
+      assert.equal(nodes(selector).filter(n => n.type === "option" && text(n).includes("test mode")).length, 3);
+      assert.match(text(tree), /No money charged/);
+      assert.doesNotMatch(text(tree), /cash bookings only/);
+      assert.match(text(nodes(tree).find(n => n.props?.id === "booking-reward")), /₱15 off Motorcycle/);
+      selector.props.onChange({target:{value:"CASH"}});
+      assert.equal(form.getMethod(), "CASH");
+      const picker = nodes(form.render()).find(n => n.props?.id === "booking-reward");
+      assert.match(text(picker), /₱15 off Motorcycle/);
+      assert.equal(nodes(picker).find(n => n.props?.value === "one").props.disabled, true, "Wait for the actual fare");
+    }
+  }
 });
 test("receipt download enforces owner scope and confirmed payment for cash and simulated methods",async()=>{
  class CustomerError extends Error{constructor(message,status){super(message);this.status=status;}}

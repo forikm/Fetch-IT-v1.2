@@ -8,7 +8,8 @@ import { CustomerError } from "./customer-access";
 import { PaymentError } from "./payments";
 import { generateTicketId } from "./ticket";
 import { generateRefCode } from "./fare";
-import { isDemoPayment } from "./payment-policy";
+import { priceBookingReward } from "./booking-rewards";
+import { cashDueForBooking, isDemoPayment } from "./payment-policy";
 import { bookingServiceAreaError } from "./service-area";
 import { requireCompletedBookingRatings } from "./booking-rating";
 import { requirePassengerRideSlot } from "./active-passenger-ride";
@@ -27,7 +28,21 @@ function fingerprint(body: unknown): string {
   return createHash("sha256").update(JSON.stringify(canonical(stable))).digest("hex");
 }
 
-export async function prepareOnlineCheckout(db: PrismaClient, data: BookingInput, body: unknown) {
+type CheckoutReward = { voucherId: string; due: number };
+
+function checkoutAmount(order: BookingInput) {
+  const amount = cashDueForBooking(order.totalFare, order.rewardDiscount);
+  if (!amount) throw new PaymentError("Review your voucher and fare before paying.", 409);
+  return amount;
+}
+
+async function validateVoucher(tx: Prisma.TransactionClient, id: string, order: BookingInput, reward: CheckoutReward) {
+  const quote = await priceBookingReward(tx, { ...order, type: order.type ?? "DELIVERY" }, reward.voucherId, reward.due, id);
+  if (!quote.due) throw new PaymentError("This ride is already covered by your voucher.", 409);
+  return { rewardVoucherId: reward.voucherId, rewardStamps: quote.points, rewardDiscount: quote.discount };
+}
+
+export async function prepareOnlineCheckout(db: PrismaClient, data: BookingInput, body: unknown, reward?: CheckoutReward) {
   const id = data.id ?? `checkout_${randomUUID()}`;
   const requestHash = fingerprint(body);
   return db.$transaction(async tx => {
@@ -50,6 +65,13 @@ export async function prepareOnlineCheckout(db: PrismaClient, data: BookingInput
     if (draft.expiresAt <= new Date()) throw new CustomerError("This fare has expired. Review your details and start a new checkout.", 409);
     const pending = await tx.demoCheckout.findFirst({ where: { draftId: id, status: "PENDING" } });
     if (pending) return { checkoutUrl: `/checkout/${pending.id}` };
+    if (reward) {
+      const fields = await validateVoucher(tx, id, data, reward);
+      // Only persist the server quote. The original fare remains the payout basis.
+      await tx.checkoutDraft.update({ where: { id }, data: {
+        bookingData: { ...(draft.bookingData as Prisma.JsonObject), ...fields },
+      } });
+    }
     const previous = await tx.demoCheckout.findFirst({
       where: { draftId: id }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { xenditTestSession: true },
     });
@@ -104,11 +126,19 @@ async function settleOnlineCheckout(db: PrismaClient, checkoutId: string, actor:
     const reference = xendit ? `TEST-XENDIT-${xendit.paymentId}` : `TEST-${checkout.id}`;
     const reason = xendit ? "Xendit sandbox payment verified in PHP. No money charged."
       : "Test settlement; no money charged. Booking created after payment success.";
+    const paid = checkoutAmount(data);
+    const customer = { actorId: actor.uid, actorName: actor.name, actorRole: "CUSTOMER" as const };
+    const events: Prisma.PaymentEventCreateWithoutBookingInput[] = [];
+    if (data.rewardVoucherId) events.push({
+      ...customer, action: "REWARD_APPLIED", fromStatus: "UNPAID", toStatus: "UNPAID",
+      amount: data.rewardDiscount, reason: `${data.rewardStamps}-point voucher applied to the booking fare.`,
+    });
+    events.push({ ...customer, action: "DEMO_CHECKOUT_SUCCEEDED", fromStatus: "UNPAID", toStatus: "PAID", amount: paid, reference, reason });
     const booking = await tx.booking.create({ data: { ...data, id: draft.id, scheduledAt,
       ticketId, refCode: generateRefCode(data.type === "RIDE" ? "RIDE" : "FIT"),
-      paymentStatus: "PAID", paidAt, receiptEmailQueuedAt: now, receiptEmailNextAttemptAt: now, customerPaidAt: paidAt, customerPaidAmount: data.totalFare,
+      paymentStatus: "PAID", paidAt, receiptEmailQueuedAt: now, receiptEmailNextAttemptAt: now, customerPaidAt: paidAt, customerPaidAmount: paid,
       paymentReference: reference,
-      paymentEvents: { create: { actorId: actor.uid, actorName: actor.name, actorRole: "CUSTOMER", action: "DEMO_CHECKOUT_SUCCEEDED", fromStatus: "UNPAID", toStatus: "PAID", amount: data.totalFare, reference, reason } },
+      paymentEvents: { create: events },
     } });
     await queueAutomaticMatching(tx, booking);
     await queueRiderPushTask(tx, booking.id, "NEW_REQUEST", booking.id);
@@ -138,7 +168,7 @@ export async function handleXenditCheckout(db: PrismaClient, checkoutId: string,
   const config = xenditTestConfig();
   if (!config) throw new PaymentError("Xendit test checkout is disabled.", 503);
   const order = draft.bookingData as unknown as BookingInput;
-  const expected = { checkoutId, fare: order.totalFare };
+  const expected = { checkoutId, fare: checkoutAmount(order) };
   let { sessionId } = checkout.xenditTestSession;
 
   if (!sessionId && action === "start") {
@@ -150,8 +180,9 @@ export async function handleXenditCheckout(db: PrismaClient, checkoutId: string,
       if (current.xenditTestSession?.sessionId) return { sessionId: current.xenditTestSession.sessionId };
       const currentDraft = await tx.checkoutDraft.findUniqueOrThrow({ where: { id: draft.id } });
       if (currentDraft.bookingId || currentDraft.expiresAt <= new Date()) return { status: "CANCELLED" as const };
-      if (order.type === "RIDE") {
+      if (order.type === "RIDE" || order.rewardVoucherId) {
         await lockCustomerBookingPolicy(tx, actor.uid);
+        if (currentDraft.expiresAt <= new Date()) return { status: "CANCELLED" as const };
         await requirePassengerRideSlot(tx, actor.uid, order.type, draft.id);
       }
       const expiresAt = order.scheduledAt && new Date(order.scheduledAt) < currentDraft.expiresAt ? new Date(order.scheduledAt) : currentDraft.expiresAt;
@@ -203,7 +234,7 @@ export async function closeOnlineCheckout(db: PrismaClient, checkoutId: string, 
         const config = xenditTestConfig();
         if (!config) throw new PaymentError("Couldn’t verify the previous test payment. Try again later.", 503);
         const order = draft.bookingData as unknown as BookingInput;
-        const session = await cancelXenditTestSession(config, { checkoutId: checkout.id, fare: order.totalFare }, sessionId);
+        const session = await cancelXenditTestSession(config, { checkoutId: checkout.id, fare: checkoutAmount(order) }, sessionId);
         if (session.status === "COMPLETED") return { settled: { checkoutId: checkout.id, session } };
       }
       await tx.demoCheckout.update({ where: { id: checkout.id }, data: { status: "CANCELLED", resolvedAt: new Date() } });
@@ -235,6 +266,9 @@ export async function retryOnlineCheckout(db: PrismaClient, checkoutId: string, 
     await requirePassengerRideSlot(tx, actor.uid, order.type, draft.id);
     await requireCompletedBookingRatings(tx, actor.uid);
     const pending = await tx.demoCheckout.findFirst({ where: { draftId: draft.id, status: "PENDING" } });
+    if (!pending && order.rewardVoucherId) {
+      await validateVoucher(tx, draft.id, order, { voucherId: order.rewardVoucherId, due: checkoutAmount(order) });
+    }
     const checkout = pending ?? await tx.demoCheckout.create({ data: {
       draftId: draft.id, ...(attempt.xenditTestSession && { xenditTestSession: { create: {} } }),
     } });

@@ -69,7 +69,7 @@ export async function confirmCashPayment(db: PrismaClient, id: string, actor: Ac
       throw new PaymentError("This payment record is final. Contact support for a correction.", 409);
     }
     if (booking.paymentStatus === "PAID" && cents !== fareCents) throw new PaymentError("This payment record is final. Confirm the recorded fare or contact support.", 409);
-    if ((customer || booking.rewardStamps === 5) && cents !== fareCents) throw new PaymentError("Confirm the cash due for this booking.", 409);
+    if ((customer || booking.rewardStamps != null) && cents !== fareCents) throw new PaymentError("Confirm the cash due for this booking.", 409);
     const correcting = customer && amount === undefined && canCorrectCustomerCash({
       ...booking, customerPaidAmount: booking.customerPaidAmount?.toString(), riderReceivedAmount: booking.riderReceivedAmount?.toString(),
     });
@@ -122,7 +122,7 @@ export async function reviewPayment(db: PrismaClient, id: string, actor: Actor, 
       ...(isDemoPayment(booking.paymentMethod) && status === "REFUNDED" ? { demoCommission: null, demoRiderEarnings: null } : {}),
       ...(status === "UNPAID" ? { customerPaidAmount: null, riderReceivedAmount: null, customerPaidAt: null, riderReceivedAt: null } : {}),
     } });
-    await tx.paymentEvent.create({ data: { bookingId: id, actorId: actor.uid, actorName: actor.name, actorRole: actor.role, action: isDemoPayment(booking.paymentMethod) ? "DEMO_REFUND_RECORDED" : "ADMIN_REVIEWED", fromStatus: booking.paymentStatus, toStatus: status, reason, reference } });
+    await tx.paymentEvent.create({ data: { bookingId: id, actorId: actor.uid, actorName: actor.name, actorRole: actor.role, action: isDemoPayment(booking.paymentMethod) ? "DEMO_REFUND_RECORDED" : "ADMIN_REVIEWED", amount: isDemoPayment(booking.paymentMethod) ? booking.customerPaidAmount ?? booking.totalFare : null, fromStatus: booking.paymentStatus, toStatus: status, reason, reference } });
     await tx.adminAudit.create({ data: { actorId: actor.uid, actorName: actor.name, action: "PAYMENT_UPDATED", entityType: "BOOKING", entityId: id, details: { fromStatus: booking.paymentStatus, status, reason, reference } } });
     return updated;
   }, { maxWait: 10000, timeout: 20000 }).then(booking => {

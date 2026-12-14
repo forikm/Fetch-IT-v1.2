@@ -27,7 +27,7 @@ function fixture(fetch, pending = null) {
     bookingType: "DELIVERY", isRide: false, passengers: "1", pickupLat: "14.6", pickupLng: "120.98", pickupLabel: "Pickup",
     dropoffLat: "14.62", dropoffLng: "121.01", dropoffLabel: "Destination", vehicleClass: "MOTORCYCLE",
     cargoWeightKg: "2", cargoNotes: "", scheduledAt: "", estimate: {}, estimatedKey: "current", fareKey: "current", canEstimate: () => true,
-    paymentMethod: "CASH", pendingOnline: false, pickupScheduleIso, selectedReward: null,
+    paymentMethod: "CASH", pendingOnline: false, pickupScheduleIso, selectedReward: null, appliedReward: null, refreshRewards() {},
     checkoutIdFromUrl: url => /^\/checkout\/([a-zA-Z0-9_-]+)$/.exec(url ?? "")?.[1],
     paymentSelect: { current: null }, window: { requestAnimationFrame: handler => handler() },
     emptyDraft: { empty: true }, fetch, customerResponse, created: [], error: null, cleared: false,
@@ -163,6 +163,17 @@ test("each simulated method opens checkout and retains its draft until payment c
       assert.equal(app.cleared, false);
       assert(app.pendingSubmission?.key);
     }
+  }
+});
+
+test("online voucher requests send the balance and skip checkout when fully covered", async () => {
+  for (const due of [370, 0]) {
+    let body;
+    const app = fixture(async (_, options) => { body = JSON.parse(options.body); return success(); });
+    Object.assign(app, {bookingType:"RIDE",isRide:true,vehicleClass:"SEDAN",paymentMethod:"DEMO_MAYA",selectedReward:{id:"voucher"},appliedReward:{due}});
+    await app.handleConfirmBooking();
+    assert.deepEqual(body.reward,{voucherId:"voucher",due});
+    assert.equal(body.paymentMethod, due ? "DEMO_MAYA" : "CASH");
   }
 });
 

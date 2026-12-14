@@ -12,7 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { VEHICLES, type VehicleClass } from "@/lib/constants";
 import { formatPeso, routeTimeLabel } from "@/lib/customer-booking-ui";
 import { formatPickupSchedule } from "@/lib/pickup-schedule";
-import { customerPaymentVisible } from "@/lib/payment-policy";
+import { cashDueForBooking, customerPaymentVisible } from "@/lib/payment-policy";
 import { BookingTimeline } from "../shared/booking-timeline";
 import { BookingActions } from "../shared/booking-actions";
 import { CancelBooking } from "../shared/cancel-booking";
@@ -54,7 +54,7 @@ export function CustomerBookingCard({ booking, readOnly, onTrack, onRefresh, onR
       {scheduled && <p className="rounded-lg bg-muted p-3 text-sm">Pickup {formatPickupSchedule(booking.scheduledAt!)} (PH time)</p>}
       <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
         <span>{vehicle?.label ?? booking.vehicleClass}</span>
-        <strong>{formatPeso(booking.totalFare)}</strong>
+        <strong>{formatPeso(cashDueForBooking(booking.totalFare, booking.rewardDiscount))}</strong>
       </p>
 
       {booking.rider && !isAwaitingAcceptance(booking.status) && <div className="flex items-center gap-3 rounded-lg border bg-muted/30 p-3">

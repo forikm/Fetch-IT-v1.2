@@ -54,7 +54,7 @@ async function get(req: NextRequest) {
         id: true, refCode: true, type: true, status: true, updatedAt: true,
         paymentMethod: true, paymentStatus: true,
         createdAt: true, cancellationReason: true, scheduledAt: true, dropoffLabel: true, etaMinutes: true, riderId: true,
-        totalFare: true, distanceKm: true, fareBreakdown: true,
+        totalFare: true, rewardDiscount: true, rewardStamps: true, distanceKm: true, fareBreakdown: true,
         assignmentExpiresAt: true, pickedUpAt: true, customerPaidAt: true, riderReceivedAt: true,
         customerPickupConfirmedAt: true, customerDropoffConfirmedAt: true, matchedAt: true, events: customerBookingEvents,
         rider: { select: riderSelect },
